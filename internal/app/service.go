@@ -1,0 +1,43 @@
+// Package app is the thin layer the UI talks to. Every method that changes
+// something returns a plain error string ("" means success) so the UI can show
+// it directly.
+package app
+
+import "switchly/internal/engine"
+
+// Service is registered with Wails; its exported methods become callable from JS.
+type Service struct {
+	eng *engine.Engine
+}
+
+func NewService(e *engine.Engine) *Service { return &Service{eng: e} }
+
+func (s *Service) ListPlatforms() []engine.PlatformInfo { return s.eng.Platforms() }
+
+// SetPlatformEnabled shows or hides a platform on the home screen.
+func (s *Service) SetPlatformEnabled(platform string, enabled bool) string {
+	return msg(s.eng.SetEnabled(platform, enabled))
+}
+
+func (s *Service) ListAccounts(platform string) ([]engine.Account, error) {
+	return s.eng.List(platform)
+}
+
+func (s *Service) SaveCurrent(platform, name string) string {
+	return msg(s.eng.SaveCurrent(platform, name))
+}
+
+func (s *Service) Switch(platform, id string) string {
+	return msg(s.eng.Switch(platform, id))
+}
+
+func (s *Service) Delete(platform, id string) string {
+	return msg(s.eng.Delete(platform, id))
+}
+
+func msg(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}

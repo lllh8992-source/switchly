@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Switchly</title>
+<link rel="icon" type="image/png" href="/icon.png">
+<link rel="stylesheet" href="/css/app.css">
+</head><body>
+<div id="bg"><i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i></div>
+<div id="wash"></div>
+
+<!-- Home: a tile for every platform -->
+<section id="home" class="screen on">
+  <header class="bar">
+    <img class="applogo" src="/icon.png" alt="">
+    <div class="brand"><b>SWITCHLY</b><span data-i18n="brand_sub">Pick a platform</span></div>
+    <label class="search"><span>🔍</span><input id="pq" data-i18n-ph="search_platforms" placeholder="Search platforms"></label>
+    <button class="btn ghost gear" id="gear" data-i18n-title="settings" title="Settings">⚙</button>
+  </header>
+  <div id="tiles"></div>
+  <footer id="foot"><button class="btn ghost" id="manage" data-i18n="manage">＋ Manage Platforms</button></footer>
+</section>
+
+<!-- Accounts of one platform -->
+<section id="acc" class="screen">
+  <header class="bar">
+    <button class="btn ghost" id="back" data-i18n="back">← All platforms</button>
+    <div class="phead"><i id="plogo" class="logo-mask"></i>
+      <div><h1 id="title">Switchly</h1><div id="sub"></div></div></div>
+    <label class="search"><span>🔍</span><input id="q" data-i18n-ph="search_accounts" placeholder="Search accounts"></label>
+    <div id="seg" data-i18n-title="style_title" title="Account style"><button data-m="orb" data-i18n="style_orb">Orbs</button><button data-m="card" data-i18n="style_card">Cards</button></div>
+    <button class="btn ghost" id="refresh" data-i18n="refresh">Refresh</button>
+    <button class="btn ghost gear" id="gear2" data-i18n-title="settings" title="Settings">⚙</button>
+  </header>
+  <div id="view">
+    <div id="stagebox">
+      <button class="arrow l" id="prev" aria-label="Previous">‹</button>
+      <button class="arrow r" id="next" aria-label="Next">›</button>
+      <div id="discs"></div>
+    </div>
+    <div id="info"></div>
+  </div>
+</section>
+
+<!-- Platform settings (which platforms are shown) -->
+<div id="pmodal"><div class="pbox">
+  <h2 data-i18n="ps_title">Platform Settings</h2>
+  <h3 data-i18n="ps_off">Disabled platforms. Click to enable them.</h3>
+  <div class="chips" id="offlist"></div>
+  <h3 data-i18n="ps_on">Visible platforms. Click to disable them.</h3>
+  <div class="chips" id="onlist"></div>
+  <button class="btn" id="pclose" data-i18n="close">Close</button>
+</div></div>
+
+<!-- App settings (language) -->
+<div id="smodal"><div class="pbox sbox">
+  <h2 data-i18n="set_title">Settings</h2>
+  <h3 data-i18n="set_lang">Language</h3>
+  <div class="chips" id="langs"></div>
+  <p class="about" data-i18n="set_about"></p>
+  <button class="btn" id="sclose" data-i18n="close">Close</button>
+</div></div>
+
+<div id="sw"><div class="spin"></div><p id="swtxt"></p></div>
+<div id="modal"><div class="box">
+  <h3 id="mt" data-i18n="save_title">Save current account</h3>
+  <p id="mp" data-i18n="save_desc">Log in to the platform first, then give this account a name.</p>
+  <input id="mi" maxlength="40" data-i18n-ph="save_ph" placeholder="Account name">
+  <div class="row"><button class="btn ghost" id="mc" data-i18n="cancel">Cancel</button><button class="btn" id="mo" data-i18n="save">Save</button></div>
+</div></div>
+<div id="toasts"></div>
+<script type="module" src="/js/app.js"></script>
+</body></html>

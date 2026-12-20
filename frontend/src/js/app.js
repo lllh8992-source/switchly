@@ -1,0 +1,261 @@
+import { THEMES } from './themes.js';
+import { API } from './bridge.js';
+import LOGOS from './logos.js';
+import { t, accCount, friendly, applyStatic, setLang, getLang, LANGS } from './i18n.js';
+
+const $=s=>document.querySelector(s);
+const root=document.documentElement;
+const state={platforms:[],cur:null,accounts:[],q:'',keep:null};
+
+function theme(n){ return THEMES[n]||{c1:"#0d1220",c2:"#1b2440",accent:"#7c8cff",glow:"#9aa6ff",glyph:(n||"?")[0]}; }
+
+// Retarget every colour variable. CSS transitions make the page cross-fade.
+function applyTheme(n){
+  const t=n?theme(n):{c1:"#0d1620",c2:"#16303a",accent:"#6ff0d8",glow:"#9af7e6"};
+  root.style.setProperty('--c1',t.c1); root.style.setProperty('--c2',t.c2);
+  root.style.setProperty('--accent',t.accent); root.style.setProperty('--glow',t.glow);
+}
+
+// Circular colour wash that expands from the clicked button.
+function wash(btn){
+  const w=$('#wash'), r=btn.getBoundingClientRect();
+  w.style.setProperty('--wx',(r.left+r.width/2)+'px');
+  w.style.setProperty('--wy',(r.top+r.height/2)+'px');
+  w.classList.remove('go'); void w.offsetWidth; w.classList.add('go');
+}
+
+function toast(msg){
+  const d=document.createElement('div'); d.className='toast'; d.textContent=msg;
+  $('#toasts').appendChild(d); setTimeout(()=>d.remove(),3700);
+}
+
+const logoUrl=n=>LOGOS[n]?"url('/img/platform/"+LOGOS[n]+".svg')":'none';
+
+function buildTiles(){
+  const box=$('#tiles'); box.innerHTML='';
+  const q=$('#pq').value.trim().toLowerCase();
+  let i=0;
+  const vis=state.platforms.filter(p=>p.enabled!==false && p.name.toLowerCase().includes(q));
+  if(!vis.length) box.innerHTML='<div class="none">'+(q?t('plat_nomatch',{q:esc(q)}):t('plat_none'))+'</div>';
+  vis.forEach(p=>{
+    const th=theme(p.name), b=document.createElement('button');
+    b.className='tile'; b.dataset.p=p.name; b.style.setProperty('--i',i++); b.style.setProperty('--pa',th.accent);
+    b.innerHTML='<i class="logo-mask" style="--logo:'+logoUrl(p.name)+'"></i>'+
+      '<span class="tname'+(p.name.length>14?' long':'')+'">'+esc(p.name)+'</span>'+
+      (p.installed?'<i class="dotbadge" title="'+t('installed')+'"></i>':'');
+    b.onclick=()=>choose(p.name,b);
+    box.appendChild(b);
+  });
+}
+
+function show(id){
+  document.querySelectorAll('.screen').forEach(x=>x.classList.toggle('on',x.id===id));
+}
+
+function goHome(){
+  applyTheme(null);               // back to the neutral colours
+  state.cur=null; show('home');
+}
+
+async function choose(name,btn){
+  if(btn) wash(btn);
+  state.cur=name; state.q=''; $('#q').value='';
+  applyTheme(name);
+  $('#title').textContent=name;
+  $('#plogo').style.setProperty('--logo',logoUrl(name));
+  setTimeout(()=>show('acc'),180);   // let the colour wash start first
+  await load();
+}
+
+async function load(){
+  if(!state.cur) return;
+  try{ state.accounts=await API.ListAccounts(state.cur)||[]; }
+  catch(e){ state.accounts=[]; toast(t('failed',{msg:friendly(e)})); }
+  render();
+}
+
+// ---- disc carousel ----
+// items = saved accounts + one "add" disc at the end. `idx` is the centred one.
+let items=[], idx=0;
+
+function render(){
+  const list=state.accounts.filter(a=>a.name.toLowerCase().includes(state.q.toLowerCase()));
+  items=list.map(a=>({acc:a}));
+  const act=items.findIndex(x=>x.acc&&x.acc.current);
+  idx=Math.max(0,Math.min(state.keep!=null?state.keep:(act>=0?act:0),items.length-1));
+  state.keep=null;
+  $('#sub').textContent=accCount(state.accounts.length);
+  const box=$('#discs'); box.innerHTML='';
+  items.forEach((it,i)=>{
+    const d=document.createElement('button'); d.className='disc'; d.dataset.i=i;
+    const hub=esc((it.acc.name[0]||'?').toUpperCase());
+    d.innerHTML='<div class="cd"><div class="hub">'+hub+'</div></div>'+
+      (it.acc.current?'<span class="badge">'+t('active')+'</span>':'')+'<i class="refl"></i>';
+    d.onclick=()=>{ if(i!==idx) go(i); };
+    box.appendChild(d);
+  });
+  if(!items.length){
+    box.innerHTML='<div id="noacc"><div class="big">'+t('noacc_title')+'</div>'+
+      (state.q?t('nomatch',{q:esc(state.q)}):t('noacc_hint'))+'</div>';
+  }
+  layout(); info();
+}
+
+// Placement per style. orb = flat glossy circles, card = tilted cards.
+const STYLES={
+  orb: {gap:250,step:130,z:60, rot:0, center:1.28,fall:.22},
+  card:{gap:300,step:140,z:160,rot:46,center:1.08,fall:.18},
+};
+let style='orb';   // 'disc' (removed) migrates to orbs automatically
+try{ const s=localStorage.getItem('switchly-style'); if(STYLES[s]) style=s; }catch(e){}
+
+function layout(){
+  const L=STYLES[style];
+  $('#discs').className='m-'+style;
+  document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on',b.dataset.m===style));
+  document.querySelectorAll('.disc').forEach(d=>{
+    const o=+d.dataset.i-idx, a=Math.abs(o), s=Math.sign(o);
+    const x=o===0?0:s*(L.gap+(a-1)*L.step);
+    d.style.transform='translateX('+x+'px) translateZ('+(-a*L.z)+'px) rotateY('+(-s*Math.min(a,2)*L.rot)+'deg) scale('+(o===0?L.center:1)+')';
+    d.style.zIndex=String(50-a);
+    d.style.opacity=a>3?0:String(1-a*L.fall);
+    d.style.filter=o===0?'none':'brightness('+(1-Math.min(a,3)*.2)+')';
+    d.style.pointerEvents=a>3?'none':'auto';
+  });
+  $('#prev').style.visibility=idx>0?'visible':'hidden';
+  $('#next').style.visibility=idx<items.length-1?'visible':'hidden';
+}
+
+function info(){
+  const it=items[idx], el=$('#info');
+  const add='<div class="addrow"><button class="btn addbtn" id="iadd">'+t('add')+'</button></div>';
+  if(!it){
+    el.innerHTML='<div class="name">&nbsp;</div>'+add;
+  }else{
+    const a=it.acc;
+    el.innerHTML='<div class="name">'+esc(a.name)+'</div><div class="note">'+(a.note?esc(a.note):(a.current?t('signed_in'):'&nbsp;'))+'</div>'+
+      '<div class="actions"><button class="btn" id="isw">'+t('switch_btn')+'</button><button class="btn ghost danger" id="idel">'+t('remove')+'</button></div>'+
+      add+dots();
+    $('#isw').onclick=()=>doSwitch(a); $('#idel').onclick=()=>doDelete(a);
+  }
+  $('#iadd').onclick=ask;
+}
+const dots=()=>'<div id="dots">'+items.map((_,i)=>'<i class="'+(i===idx?'on':'')+'"></i>').join('')+'</div>';
+
+function go(i){
+  if(!items.length) return;
+  i=Math.min(Math.max(i,0),items.length-1); if(i===idx) return;
+  idx=i; layout(); info();
+}
+
+async function doSwitch(a){
+  $('#swtxt').textContent=t('switching',{name:a.name}); $('#sw').classList.add('on');
+  const t0=Date.now();
+  let err=''; try{ err=await API.Switch(state.cur,a.id);}catch(e){err=String(e);}
+  const rest=Math.max(0,700-(Date.now()-t0)); await new Promise(r=>setTimeout(r,rest));
+  $('#sw').classList.remove('on'); state.keep=idx;
+  if(err) toast(t('failed',{msg:friendly(err)})); else toast(t('t_switched',{name:a.name}));
+  await load();
+}
+
+async function doDelete(a){
+  if(!confirm(t('confirm_remove',{name:a.name}))) return;
+  let err=''; try{ err=await API.Delete(state.cur,a.id);}catch(e){err=String(e);}
+  if(err) toast(t('failed',{msg:friendly(err)})); else toast(t('t_removed',{name:a.name}));
+  await load();
+}
+
+// ---- modal ----
+function ask(){
+  const m=$('#modal'), i=$('#mi'); i.value=''; m.classList.add('on'); setTimeout(()=>i.focus(),60);
+  const close=()=>m.classList.remove('on');
+  $('#mc').onclick=close;
+  const go=async()=>{
+    const v=i.value.trim(); if(!v){i.focus();return;} close();
+    let err=''; try{ err=await API.SaveCurrent(state.cur,v);}catch(e){err=String(e);}
+    if(err) toast(t('failed',{msg:friendly(err)})); else toast(t('t_saved',{name:v}));
+    await load();
+  };
+  $('#mo').onclick=go; i.onkeydown=e=>{ if(e.key==='Enter')go(); if(e.key==='Escape')close(); };
+}
+
+function esc(s){ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+$('#q').oninput=e=>{state.q=e.target.value; render();};
+$('#refresh').onclick=load;
+
+$('#back').onclick=goHome;
+
+// ---- manage platforms ----
+function chip(p,on){
+  const c=document.createElement('button'); c.className='chip'+(on?' on':'');
+  c.innerHTML='<span class="box">'+(on?'✓':'')+'</span><span>'+esc(p.name)+'</span>';
+  c.onclick=async()=>{
+    let err=''; try{ err=await API.SetPlatformEnabled(p.name,!on);}catch(e){err=String(e);}
+    if(err){ toast(t('failed',{msg:friendly(err)})); return; }
+    p.enabled=!on; fillManage(); buildTiles();
+  };
+  return c;
+}
+function fillManage(){
+  const off=$('#offlist'), on=$('#onlist'); off.innerHTML=''; on.innerHTML='';
+  const by=(a,b)=>a.name.localeCompare(b.name);
+  state.platforms.filter(p=>p.enabled===false).sort(by).forEach(p=>off.appendChild(chip(p,false)));
+  state.platforms.filter(p=>p.enabled!==false).sort(by).forEach(p=>on.appendChild(chip(p,true)));
+  if(!off.children.length) off.innerHTML='<span class="chip empty">'+t('ps_alloff')+'</span>';
+  if(!on.children.length) on.innerHTML='<span class="chip empty">'+t('ps_allon')+'</span>';
+}
+$('#manage').onclick=()=>{ fillManage(); $('#pmodal').classList.add('on'); };
+const closeManage=()=>$('#pmodal').classList.remove('on');
+$('#pclose').onclick=closeManage;
+$('#pmodal').addEventListener('pointerdown',e=>{ if(e.target.id==='pmodal') closeManage(); });
+
+// ---- settings: language ----
+function fillSettings(){
+  const box=$('#langs'); box.innerHTML='';
+  Object.entries(LANGS).forEach(([k,name])=>{
+    const c=document.createElement('button'); c.className='chip'+(k===getLang()?' on':'');
+    c.textContent=name;
+    c.onclick=()=>{ setLang(k); refreshLang(); fillSettings(); };
+    box.appendChild(c);
+  });
+}
+function refreshLang(){
+  applyStatic(); buildTiles();
+  if(state.cur){ render(); }
+  if($('#pmodal').classList.contains('on')) fillManage();
+}
+const openSettings=()=>{ fillSettings(); $('#smodal').classList.add('on'); };
+const closeSettings=()=>$('#smodal').classList.remove('on');
+$('#gear').onclick=openSettings; $('#gear2').onclick=openSettings;
+$('#sclose').onclick=closeSettings;
+$('#smodal').addEventListener('pointerdown',e=>{ if(e.target.id==='smodal') closeSettings(); });
+
+document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>{
+  style=b.dataset.m; try{localStorage.setItem('switchly-style',style);}catch(e){}
+  layout();
+});
+$('#prev').onclick=()=>go(idx-1); $('#next').onclick=()=>go(idx+1);
+let wheelT=0;
+$('#stagebox').addEventListener('wheel',e=>{ const n=Date.now(); if(n-wheelT<260) return; wheelT=n;
+  go(idx+((e.deltaY||e.deltaX)>0?1:-1)); },{passive:true});
+let dragX=null;
+$('#stagebox').addEventListener('pointerdown',e=>{dragX=e.clientX;});
+window.addEventListener('pointerup',e=>{ if(dragX==null) return; const dx=e.clientX-dragX; dragX=null;
+  if(Math.abs(dx)>60) go(idx+(dx<0?1:-1)); });
+$('#pq').oninput=buildTiles;
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape' && $('#smodal').classList.contains('on')){ closeSettings(); return; }
+  if(e.key==='Escape' && $('#pmodal').classList.contains('on')){ closeManage(); return; }
+  if(state.cur && !$('#modal').classList.contains('on') && document.activeElement.tagName!=='INPUT'){
+    if(e.key==='ArrowRight') go(idx+1); if(e.key==='ArrowLeft') go(idx-1);
+    if(e.key==='Enter' && items[idx]) doSwitch(items[idx].acc);
+  } if(e.key==='Escape' && state.cur && !$('#modal').classList.contains('on')) goHome(); });
+
+(async function init(){
+  state.platforms=await API.ListPlatforms()||[];
+  const first=['Steam','Riot Games','Discord','WhatsApp (Microsoft Store)','Epic Games','BattleNet','Roblox','EA Desktop'];
+  state.platforms.sort((a,b)=>{const x=first.indexOf(a.name),y=first.indexOf(b.name);
+    return (x<0?99:x)-(y<0?99:y)||a.name.localeCompare(b.name);});
+  applyStatic(); applyTheme(null); buildTiles();
+})();
