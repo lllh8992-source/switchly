@@ -10,7 +10,7 @@
 
 ## Switchly
 
-Switch between accounts on Windows in seconds — **no passwords saved**. Switchly keeps a copy of each platform's own login session files and swaps them cleanly when you switch.
+Switch between accounts on Windows in seconds — **no passwords saved**. Switchly keeps a copy of each platform's own login session files and swaps them cleanly when you switch. Inspired by [TcNo Account Switcher](https://github.com/TcNobo/TcNo-Acc-Switcher).
 
 - **Platforms:** Steam, Riot Games, Epic Games, EA Desktop, Roblox, WhatsApp, Discord and more. Show only the ones you use from **Manage Platforms**.
 - **Safe local switching:** closes the platform, swaps the session files, and starts it again with the chosen account. Everything stays on your PC.
@@ -45,3 +45,10 @@ Builds are published automatically on **Releases** by GitHub Actions. To build l
 cd frontend && npm install && npm run build && cd ..
 go mod tidy
 go build -ldflags "-s -w -H windowsgui" -o Switchly.exe .
+```
+
+Colours live in `frontend/src/js/themes.js` and the platform list in `internal/engine/platforms.json`.
+
+## License
+
+GPLv3, like the project that inspired it. See [LICENSE](LICENSE).

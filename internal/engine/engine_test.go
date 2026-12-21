@@ -3,6 +3,7 @@ package engine
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -167,5 +168,33 @@ func TestPlatformVisibilityDefaultsAndPersistence(t *testing.T) {
 	e3.loadSettings()
 	if !e3.isEnabled("Steam") {
 		t.Fatal("corrupt file should fall back to defaults")
+	}
+}
+
+const sampleVDF = "\"users\"\r\n{\r\n\t\"76561198000000001\"\r\n\t{\r\n\t\t\"AccountName\"\t\t\"alice\"\r\n\t\t\"RememberPassword\"\t\t\"1\"\r\n\t\t\"MostRecent\"\t\t\"1\"\r\n\t}\r\n\t\"76561198000000002\"\r\n\t{\r\n\t\t\"AccountName\"\t\t\"bob\"\r\n\t\t\"RememberPassword\"\t\t\"0\"\r\n\t\t\"MostRecent\"\t\t\"0\"\r\n\t}\r\n}\r\n"
+
+func TestSteamVDF(t *testing.T) {
+	u := parseLoginUsers(sampleVDF)
+	if len(u) != 2 || u[0].Account != "alice" || !u[0].Recent || u[1].Account != "bob" || u[1].Recent {
+		t.Fatalf("parse: %+v", u)
+	}
+	out := setMostRecent(sampleVDF, "76561198000000002")
+	u = parseLoginUsers(out)
+	if u[0].Recent || !u[1].Recent {
+		t.Fatalf("setMostRecent: %+v", u)
+	}
+	if !strings.Contains(out, "\"RememberPassword\"\t\t\"1\"") || strings.Count(out, "\r\n") != strings.Count(sampleVDF, "\r\n") {
+		t.Fatal("format not preserved")
+	}
+	none := parseLoginUsers(setMostRecent(sampleVDF, ""))
+	if none[0].Recent || none[1].Recent {
+		t.Fatal("clearing failed")
+	}
+}
+
+func TestPlatformFolderToken(t *testing.T) {
+	p := Platform{Name: "X", ExeLocationDefault: StringList{filepath.Join(os.TempDir(), "zz", "x.exe")}}
+	if got := p.X(`%Platform_Folder%\config`); !strings.Contains(got, "zz") {
+		t.Fatalf("token not expanded: %s", got)
 	}
 }

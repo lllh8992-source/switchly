@@ -20,7 +20,11 @@ function real() {
     SetPlatformEnabled: (p, on) => call("SetPlatformEnabled", p, on),
     ListAccounts: (p) => call("ListAccounts", p),
     SaveCurrent: (p, n) => call("SaveCurrent", p, n),
+    AddAccount: (p, n) => call("AddAccount", p, n),
     Switch: (p, id) => call("Switch", p, id),
+    AppVersion: () => call("AppVersion"),
+    CheckUpdate: () => call("CheckUpdate"),
+    ApplyUpdate: () => call("ApplyUpdate"),
     Delete: (p, id) => call("Delete", p, id),
   };
 }
@@ -42,6 +46,10 @@ function demo() {
     async SetPlatformEnabled(p, on) { on ? shown.add(p) : shown.delete(p); return ""; },
     async ListAccounts(p) { return (DB[p] || []).map((a) => ({ ...a, current: cur[p] === a.id })); },
     async SaveCurrent(p, name) { await wait(350); (DB[p] = DB[p] || []).push({ id: String(Date.now()), name }); save(); return ""; },
+    async AddAccount(p, name) { await wait(350); (DB[p] = DB[p] || []).push({ id: String(Date.now()), name }); save(); return ""; },
+    async AppVersion() { return "1.0.0"; },
+    async CheckUpdate() { await wait(600); return { current: "1.0.0", latest: "1.0.1", available: true }; },
+    async ApplyUpdate() { await wait(800); return ""; },
     async Switch(p, id) { await wait(1100); cur[p] = id; return ""; },
     async Delete(p, id) { DB[p] = (DB[p] || []).filter((a) => a.id !== id); save(); return ""; },
   };

@@ -24,9 +24,9 @@ function wash(btn){
   w.classList.remove('go'); void w.offsetWidth; w.classList.add('go');
 }
 
-function toast(msg){
+function toast(msg,ms){
   const d=document.createElement('div'); d.className='toast'; d.textContent=msg;
-  $('#toasts').appendChild(d); setTimeout(()=>d.remove(),3700);
+  $('#toasts').appendChild(d); setTimeout(()=>d.remove(),ms||3700);
 }
 
 const logoUrl=n=>LOGOS[n]?"url('/img/platform/"+LOGOS[n]+".svg')":'none';
@@ -172,8 +172,10 @@ function ask(){
   $('#mc').onclick=close;
   const go=async()=>{
     const v=i.value.trim(); if(!v){i.focus();return;} close();
-    let err=''; try{ err=await API.SaveCurrent(state.cur,v);}catch(e){err=String(e);}
-    if(err) toast(t('failed',{msg:friendly(err)})); else toast(t('t_saved',{name:v}));
+    let err=''; try{ err=await API.AddAccount(state.cur,v);}catch(e){err=String(e);}
+    if(err&&err.startsWith('relogin|')) toast(friendly(err),9000);
+    else if(err) toast(t('failed',{msg:friendly(err)}),9000);
+    else toast(t('t_saved',{name:v}));
     await load();
   };
   $('#mo').onclick=go; i.onkeydown=e=>{ if(e.key==='Enter')go(); if(e.key==='Escape')close(); };
@@ -225,7 +227,22 @@ function refreshLang(){
   if(state.cur){ render(); }
   if($('#pmodal').classList.contains('on')) fillManage();
 }
-const openSettings=()=>{ fillSettings(); $('#smodal').classList.add('on'); };
+const upd={};
+async function showVersion(){ try{ $('#ver').textContent=t('upd_version',{v:await API.AppVersion()}); }catch(e){ $('#ver').textContent=''; } }
+const fe=e=>{ const s=String(e||''); const i=s.indexOf('|'); return i<0?friendly(s):friendly(s.slice(0,i)+'||'+s.slice(i+1).replace(/\|/g,'/')); };
+$('#updcheck').onclick=async()=>{
+  $('#updmsg').textContent=t('upd_checking'); $('#updnow').style.display='none';
+  let r; try{ r=await API.CheckUpdate(); }catch(e){ $('#updmsg').textContent=fe('network|'+e); return; }
+  if(r.error){ $('#updmsg').textContent=fe(r.error); return; }
+  if(r.available){ $('#updmsg').textContent=t('upd_found',{v:r.latest}); $('#updnow').style.display='block'; }
+  else $('#updmsg').textContent=t('upd_latest',{v:r.current});
+};
+$('#updnow').onclick=async()=>{
+  $('#updmsg').textContent=t('upd_doing'); $('#updnow').style.display='none';
+  let err=''; try{ err=await API.ApplyUpdate(); }catch(e){ err=String(e); }
+  if(err) $('#updmsg').textContent=fe(err);
+};
+const openSettings=()=>{ showVersion(); $('#updmsg').textContent=''; $('#updnow').style.display='none'; fillSettings(); $('#smodal').classList.add('on'); };
 const closeSettings=()=>$('#smodal').classList.remove('on');
 $('#gear').onclick=openSettings; $('#gear2').onclick=openSettings;
 $('#sclose').onclick=closeSettings;

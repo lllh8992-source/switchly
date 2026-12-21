@@ -141,52 +141,145 @@ func (e *Engine) SaveCurrent(platform, name string) error {
 	if err != nil {
 		return err
 	}
-	name = strings.TrimSpace(name)
-	if name == "" || SanitizeName(name) == "" {
-		return coded("name", "", "")
-	}
-	if len(p.LoginFiles) == 0 {
-		return coded("nofiles", p.Name, "")
-	}
 	if p.ExitBeforeSave {
 		if err := closePlatform(p); err != nil {
 			return err
 		}
 	}
+	if _, err := e.saveLocked(p, platform, name); err != nil {
+		return err
+	}
+	if p.ExitBeforeSave {
+		_ = launch(p) // we closed it to copy the files: open it again
+	}
+	return nil
+}
+
+// AddAccount saves the account that is signed in now, then signs the platform
+// out (by clearing its local login files, never by logging out, which would
+// invalidate the saved session) and reopens it on the login screen, ready for
+// the next account.
+func (e *Engine) AddAccount(platform, name string) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	p, err := e.platform(platform)
+	if err != nil {
+		return err
+	}
+	if n := strings.TrimSpace(name); n == "" || SanitizeName(n) == "" {
+		return coded("name", "", "")
+	}
+	if err := closePlatform(p); err != nil {
+		return err
+	}
+	cur := e.readCurrent(platform)
+	if cur != "" && validID(cur) {
+		// The live login still belongs to a saved account, so this press means
+		// "I want to sign in with a new one": keep the old copy fresh and reset.
+		e.refreshLocked(p, platform, cur)
+		if err := e.signOutLocked(p); err != nil {
+			return err
+		}
+		e.writeCurrent(platform, "")
+		_ = launch(p)
+		return coded("relogin", p.Name, "")
+	}
+	if _, err := e.saveLocked(p, platform, name); err != nil {
+		_ = launch(p) // let the user sign in, then try again
+		return err
+	}
+	if err := e.signOutLocked(p); err != nil {
+		return err
+	}
+	e.writeCurrent(platform, "")
+	return launch(p)
+}
+
+// refreshLocked copies the live login back into a saved account.
+func (e *Engine) refreshLocked(p Platform, platform, id string) {
+	if p.isSteam() {
+		return // Steam keeps its own tokens
+	}
+	leave := filepath.Join(e.dir(platform), id, "files")
+	if _, err := os.Stat(leave); err != nil {
+		return
+	}
+	for s, rel := range p.LoginFiles {
+		if strings.Contains(s, "REG:") {
+			continue
+		}
+		_, _ = copyAny(p.X(s), leave, rel, true)
+	}
+}
+
+// signOutLocked makes the platform show its login screen on next start.
+func (e *Engine) signOutLocked(p Platform) error {
+	if p.isSteam() {
+		return steamApply(p, "", "")
+	}
+	for s := range p.LoginFiles {
+		if strings.Contains(s, "REG:") {
+			continue
+		}
+		removeMatches(p.X(s))
+	}
+	return nil
+}
+
+// saveLocked copies the live login into a new store entry. Caller holds e.mu
+// and has already closed the platform when that is needed.
+func (e *Engine) saveLocked(p Platform, platform, name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || SanitizeName(name) == "" {
+		return "", coded("name", "", "")
+	}
+	if len(p.LoginFiles) == 0 {
+		return "", coded("nofiles", p.Name, "")
+	}
 	id := newID()
 	dst := filepath.Join(e.dir(platform), id)
 	if err := os.MkdirAll(dst, 0o700); err != nil {
-		return err
+		return "", err
 	}
 	files := filepath.Join(dst, "files")
 	found := 0
-	for src, rel := range p.LoginFiles {
-		if strings.Contains(src, "REG:") {
-			continue // registry values are not handled yet
-		}
-		n, err := copyAny(Expand(src), files, rel, true)
-		if err != nil {
+	if p.isSteam() {
+		u, ok := steamCurrent(p)
+		if !ok {
 			os.RemoveAll(dst)
-			return err
+			return "", coded("nologin", p.Name, "")
 		}
-		found += n
+		if err := writeSteamRecord(files, steamRecord{SteamID: u.ID, Account: u.Account}); err != nil {
+			os.RemoveAll(dst)
+			return "", err
+		}
+		found = 1
+	} else {
+		for src, rel := range p.LoginFiles {
+			if strings.Contains(src, "REG:") {
+				continue // registry values are not handled yet
+			}
+			n, err := copyAny(p.X(src), files, rel, true)
+			if err != nil {
+				os.RemoveAll(dst)
+				return "", err
+			}
+			found += n
+		}
 	}
 	// Some platforms list optional files, so a save only fails when literally
 	// nothing was found.
 	if found == 0 {
 		os.RemoveAll(dst)
-		return coded("nologin", p.Name, "")
+		return "", coded("nologin", p.Name, "")
 	}
 	m, _ := json.MarshalIndent(meta{Name: name, Saved: time.Now().Format(time.RFC3339)}, "", " ")
 	if err := os.WriteFile(filepath.Join(dst, "meta.json"), m, 0o600); err != nil {
 		os.RemoveAll(dst)
-		return err
+		return "", err
 	}
 	e.writeCurrent(platform, id)
-	if p.ExitBeforeSave {
-		_ = launch(p) // we closed it to copy the files: open it again
-	}
-	return nil
+	return id, nil
 }
 
 // Switch makes the chosen saved account the active one and relaunches the app.
@@ -207,33 +300,33 @@ func (e *Engine) Switch(platform, id string) error {
 	if err := closePlatform(p); err != nil {
 		return err
 	}
+	if p.isSteam() {
+		r, ok := readSteamRecord(src)
+		if !ok {
+			return coded("notfound", "", "")
+		}
+		if err := steamApply(p, r.SteamID, r.Account); err != nil {
+			return err
+		}
+		e.writeCurrent(platform, id)
+		return launch(p)
+	}
 
 	// 1. refresh the stored copy of the account we are leaving, so tokens that
 	//    renewed while it was open are not lost
 	if cur := e.readCurrent(platform); cur != "" && cur != id && validID(cur) {
-		leave := filepath.Join(e.dir(platform), cur, "files")
-		if _, err := os.Stat(leave); err == nil {
-			for s, rel := range p.LoginFiles {
-				if strings.Contains(s, "REG:") {
-					continue
-				}
-				_, _ = copyAny(Expand(s), leave, rel, true)
-			}
-		}
+		e.refreshLocked(p, platform, cur)
 	}
 	// 2. clear live login so two accounts never mix
-	for s := range p.LoginFiles {
-		if strings.Contains(s, "REG:") {
-			continue
-		}
-		removeMatches(Expand(s))
+	if err := e.signOutLocked(p); err != nil {
+		return err
 	}
 	// 3. restore the chosen account
 	for live, rel := range p.LoginFiles {
 		if strings.Contains(live, "REG:") {
 			continue
 		}
-		if err := restoreOne(src, rel, Expand(live)); err != nil {
+		if err := restoreOne(src, rel, p.X(live)); err != nil {
 			return err
 		}
 	}

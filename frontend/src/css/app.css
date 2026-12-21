@@ -213,3 +213,6 @@ input{font:inherit;color:inherit}
 #info,.pbox,.bar{direction:inherit}
 html[dir=rtl] body{text-align:right}
 html[dir=rtl] #info{text-align:center}
+.updrow{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--muted);font-size:14px}
+#updnow{margin-top:14px}
+.updrow .btn{width:auto;margin:0;padding:10px 16px}

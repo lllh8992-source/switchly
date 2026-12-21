@@ -6,3 +6,6 @@ package engine
 // helpers do nothing, so the file logic can still be exercised safely.
 func closePlatform(p Platform) error { return nil }
 func launch(p Platform) error        { return nil }
+
+func setSteamAutoLogin(account string) error { return nil }
+func steamInstallPath() string               { return "" }

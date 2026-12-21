@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
+	"strings"
 )
 
 //go:embed platforms.json
@@ -48,6 +50,14 @@ func (l *StringList) UnmarshalJSON(b []byte) error {
 // ExePath returns the first install location that exists, or the first one
 // listed when none exists yet. Empty when the catalogue gives none.
 func (p Platform) ExePath() string {
+	if p.isSteam() {
+		if s := steamInstallPath(); s != "" {
+			x := filepath.Join(s, "steam.exe")
+			if _, err := os.Stat(x); err == nil {
+				return x
+			}
+		}
+	}
 	first := ""
 	for _, c := range p.ExeLocationDefault {
 		x := Expand(c)
@@ -116,4 +126,25 @@ func SortedNames(m map[string]Platform) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// folder is the install folder of the platform (used for %Platform_Folder%).
+func (p Platform) folder() string {
+	if p.isSteam() {
+		if s := steamInstallPath(); s != "" {
+			return s
+		}
+	}
+	if x := p.ExePath(); x != "" {
+		return filepath.Dir(x)
+	}
+	return ""
+}
+
+// X expands a catalogue path, including the platform's own install folder.
+func (p Platform) X(s string) string {
+	if strings.Contains(s, "%Platform_Folder%") {
+		s = strings.ReplaceAll(s, "%Platform_Folder%", p.folder())
+	}
+	return Expand(s)
 }

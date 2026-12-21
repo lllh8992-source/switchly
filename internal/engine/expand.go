@@ -26,6 +26,8 @@ func Expand(s string) string {
 			return os.Getenv("ProgramFiles(x86)")
 		case "programdata":
 			return os.Getenv("ProgramData")
+		case "documents":
+			return filepath.Join(os.Getenv("USERPROFILE"), "Documents")
 		case "userprofile":
 			return os.Getenv("USERPROFILE")
 		}

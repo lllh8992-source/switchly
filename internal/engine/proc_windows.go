@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,7 +21,7 @@ func closePlatform(p Platform) error {
 	if len(p.ExesToEnd) == 0 {
 		return nil
 	}
-	denied := false
+	deniedSet := map[string]bool{}
 	deadline := time.Now().Add(20 * time.Second)
 	for {
 		left := running(p.ExesToEnd)
@@ -32,17 +33,29 @@ func closePlatform(p Platform) error {
 			continue
 		}
 		if time.Now().After(deadline) {
-			if denied {
-				return coded("denied", p.Name, strings.Join(left, ", "))
+			// Background services (for example EABackgroundService) run with
+			// higher rights and cannot be ended, but they do not hold the
+			// login files, so they must not stop the switch.
+			var stuck []string
+			for _, exe := range left {
+				if !deniedSet[strings.ToLower(exe)] {
+					stuck = append(stuck, exe)
+				}
 			}
-			return coded("close", p.Name, strings.Join(left, ", "))
+			if len(stuck) == 0 {
+				return nil
+			}
+			if len(deniedSet) > 0 {
+				return coded("denied", p.Name, strings.Join(stuck, ", "))
+			}
+			return coded("close", p.Name, strings.Join(stuck, ", "))
 		}
 		for _, exe := range left {
 			cmd := exec.Command("taskkill", "/F", "/T", "/IM", exe)
 			cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
 			out, _ := cmd.CombinedOutput()
 			if strings.Contains(strings.ToLower(string(out)), "access is denied") {
-				denied = true
+				deniedSet[strings.ToLower(exe)] = true
 			}
 		}
 		time.Sleep(700 * time.Millisecond)
@@ -91,4 +104,43 @@ func launch(p Platform) error {
 		return coded("launch", p.Name, err.Error())
 	}
 	return cmd.Process.Release()
+}
+
+// setSteamAutoLogin writes the two registry values Steam reads on start-up.
+func setSteamAutoLogin(account string) error {
+	if account != "" && !steamSafe.MatchString(account) {
+		return coded("generic", "", "bad account name")
+	}
+	key := `HKCU\Software\Valve\Steam`
+	rem := "0"
+	if account != "" {
+		rem = "1"
+	}
+	for _, kv := range [][3]string{
+		{"AutoLoginUser", "REG_SZ", account},
+		{"RememberPassword", "REG_DWORD", rem},
+	} {
+		cmd := exec.Command("reg", "add", key, "/v", kv[0], "/t", kv[1], "/d", kv[2], "/f")
+		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return coded("generic", "", fmt.Sprintf("registry: %v %s", err, strings.TrimSpace(string(out))))
+		}
+	}
+	return nil
+}
+
+// steamInstallPath asks the registry where Steam really is installed.
+func steamInstallPath() string {
+	cmd := exec.Command("reg", "query", `HKCU\Software\Valve\Steam`, "/v", "SteamPath")
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
+	out, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		if i := strings.Index(line, "REG_SZ"); i >= 0 && strings.Contains(line, "SteamPath") {
+			return filepath.FromSlash(strings.TrimSpace(line[i+len("REG_SZ"):]))
+		}
+	}
+	return ""
 }
