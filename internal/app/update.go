@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -17,7 +18,19 @@ import (
 )
 
 // Version is stamped at build time:  -ldflags "-X switchly/internal/app.Version=1.2.3"
-var Version = "1.0.0"
+// Version is stamped by tag builds; otherwise the embedded VERSION file is used,
+// so any build of this source reports the right number.
+var Version = ""
+
+//go:embed VERSION
+var embeddedVersion string
+
+func baseVersion() string {
+	if Version != "" {
+		return Version
+	}
+	return strings.TrimSpace(embeddedVersion)
+}
 
 const (
 	repo       = "lllh8992-source/switchly"
@@ -99,12 +112,12 @@ func writeVersionFile(v versionFile) {
 
 // current is the version of the running program.
 func current() string {
-	if v, ok := readVersionFile(); ok && v.Version != "" && newer(v.Version, Version) {
+	if v, ok := readVersionFile(); ok && v.Version != "" && newer(v.Version, baseVersion()) {
 		if self, err := selfPath(); err == nil && fileSHA(self) == v.SHA {
 			return v.Version
 		}
 	}
-	return Version
+	return baseVersion()
 }
 
 // JustUpdated returns the new version once, right after an update restarted

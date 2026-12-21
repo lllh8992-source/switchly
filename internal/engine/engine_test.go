@@ -217,3 +217,18 @@ func TestRestoreFolderEntryNotNested(t *testing.T) {
 		t.Fatal("folder was nested")
 	}
 }
+
+func TestSteamEnsureUser(t *testing.T) {
+	out := ensureUser(sampleVDF, "76561199330907832", "newbie")
+	u := parseLoginUsers(out)
+	if len(u) != 3 || u[2].Account != "newbie" {
+		t.Fatalf("not added: %+v", u)
+	}
+	if ensureUser(out, "76561199330907832", "newbie") != out {
+		t.Fatal("added twice")
+	}
+	sel := parseLoginUsers(setMostRecent(out, "76561199330907832"))
+	if !sel[2].Recent || sel[0].Recent {
+		t.Fatalf("select: %+v", sel)
+	}
+}
