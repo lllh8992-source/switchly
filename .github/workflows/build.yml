@@ -46,7 +46,9 @@ jobs:
       - name: Build Switchly.exe
         shell: bash
         run: |
-          go build -trimpath -ldflags "-s -w -H windowsgui" -o Switchly.exe .
+          VER="1.0.0"
+          case "$GITHUB_REF" in refs/tags/v*) VER="${GITHUB_REF_NAME#v}" ;; esac
+          go build -trimpath -ldflags "-s -w -H windowsgui -X switchly/internal/app.Version=$VER" -o Switchly.exe .
 
       - name: Build the installer (Switchly-Setup.exe)
         shell: bash
