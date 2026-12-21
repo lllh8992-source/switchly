@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -18,6 +19,7 @@ const steamPlatform = "Steam"
 type steamUser struct {
 	ID, Account string
 	Recent      bool
+	Time        int64
 }
 
 type steamRecord struct {
@@ -51,6 +53,8 @@ func parseLoginUsers(text string) []steamUser {
 				out[cur].Account = m[4]
 			case "mostrecent":
 				out[cur].Recent = m[4] == "1"
+			case "timestamp":
+				out[cur].Time, _ = strconv.ParseInt(m[4], 10, 64)
 			}
 		}
 	}
@@ -95,22 +99,73 @@ func b2s(b bool) string {
 
 func (p Platform) isSteam() bool { return p.Name == steamPlatform }
 
-func (p Platform) steamVDF() string {
-	return filepath.Join(p.folder(), "config", "loginusers.vdf")
-}
-
-// steamCurrent finds the account Steam is signed in with right now.
-func steamCurrent(p Platform) (steamUser, bool) {
-	b, err := os.ReadFile(p.steamVDF())
-	if err != nil {
-		return steamUser{}, false
-	}
-	for _, u := range parseLoginUsers(string(b)) {
-		if u.Recent && u.Account != "" && steamSafe.MatchString(u.Account) {
-			return u, true
+// steamVDFCandidates lists every place loginusers.vdf may live.
+func (p Platform) steamVDFCandidates() []string {
+	var out []string
+	add := func(dir string) {
+		if dir != "" && !strings.Contains(dir, "%") {
+			out = append(out, filepath.Join(dir, "config", "loginusers.vdf"))
 		}
 	}
-	return steamUser{}, false
+	add(steamInstallPath())
+	add(p.folder())
+	add(Expand(`%ProgramFiles(x86)%\Steam`))
+	add(Expand(`%ProgramFiles%\Steam`))
+	add(Expand(`%LocalAppData%\Steam`))
+	return out
+}
+
+// steamVDF returns the first loginusers.vdf that exists (or the first guess).
+func (p Platform) steamVDF() string {
+	c := p.steamVDFCandidates()
+	for _, x := range c {
+		if _, err := os.Stat(x); err == nil {
+			return x
+		}
+	}
+	if len(c) > 0 {
+		return c[0]
+	}
+	return ""
+}
+
+// steamCurrent finds the account Steam is signed in with right now. The second
+// result is a short note on where it looked, for the error message.
+func steamCurrent(p Platform) (steamUser, string) {
+	path := p.steamVDF()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return steamUser{}, "no loginusers.vdf at " + path
+	}
+	users := parseLoginUsers(string(b))
+	valid := users[:0:0]
+	for _, u := range users {
+		if u.Account != "" && steamSafe.MatchString(u.Account) {
+			valid = append(valid, u)
+		}
+	}
+	if len(valid) == 0 {
+		return steamUser{}, "no accounts in " + path
+	}
+	for _, u := range valid {
+		if u.Recent {
+			return u, ""
+		}
+	}
+	if auto := strings.ToLower(steamAutoLoginUser()); auto != "" {
+		for _, u := range valid {
+			if strings.ToLower(u.Account) == auto {
+				return u, ""
+			}
+		}
+	}
+	best := valid[0]
+	for _, u := range valid {
+		if u.Time > best.Time {
+			best = u
+		}
+	}
+	return best, ""
 }
 
 func writeSteamRecord(dir string, r steamRecord) error {

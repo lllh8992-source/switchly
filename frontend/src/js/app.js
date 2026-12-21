@@ -5,13 +5,13 @@ import { t, accCount, friendly, applyStatic, setLang, getLang, LANGS } from './i
 
 const $=s=>document.querySelector(s);
 const root=document.documentElement;
-const state={platforms:[],cur:null,accounts:[],q:'',keep:null};
+const state={platforms:[],cur:null,accounts:[],q:'',keep:null,adding:null};
 
 function theme(n){ return THEMES[n]||{c1:"#0d1220",c2:"#1b2440",accent:"#7c8cff",glow:"#9aa6ff",glyph:(n||"?")[0]}; }
 
 // Retarget every colour variable. CSS transitions make the page cross-fade.
 function applyTheme(n){
-  const t=n?theme(n):{c1:"#0d1620",c2:"#16303a",accent:"#6ff0d8",glow:"#9af7e6"};
+  const t=n?theme(n):{c1:"#071426",c2:"#0e2f4d",accent:"#4fc3f7",glow:"#9fe3ff"};
   root.style.setProperty('--c1',t.c1); root.style.setProperty('--c2',t.c2);
   root.style.setProperty('--accent',t.accent); root.style.setProperty('--glow',t.glow);
 }
@@ -128,7 +128,10 @@ function layout(){
 
 function info(){
   const it=items[idx], el=$('#info');
-  const add='<div class="addrow"><button class="btn addbtn" id="iadd">'+t('add')+'</button></div>';
+  const adding=state.adding===state.cur;
+  const add=adding
+    ? '<div class="addhint">'+t('adding_hint',{p:esc(state.cur||'')})+'</div><div class="addrow"><button class="btn" id="isave">'+t('save_account')+'</button> <button class="btn ghost" id="icancel">'+t('cancel')+'</button></div>'
+    : '<div class="addrow"><button class="btn addbtn" id="iadd">'+t('add')+'</button></div>';
   if(!it){
     el.innerHTML='<div class="name">&nbsp;</div>'+add;
   }else{
@@ -138,7 +141,8 @@ function info(){
       add+dots();
     $('#isw').onclick=()=>doSwitch(a); $('#idel').onclick=()=>doDelete(a);
   }
-  $('#iadd').onclick=ask;
+  if(adding){ $('#isave').onclick=ask; $('#icancel').onclick=()=>{ state.adding=null; info(); }; }
+  else $('#iadd').onclick=beginAdd;
 }
 const dots=()=>'<div id="dots">'+items.map((_,i)=>'<i class="'+(i===idx?'on':'')+'"></i>').join('')+'</div>';
 
@@ -165,6 +169,17 @@ async function doDelete(a){
   await load();
 }
 
+// ---- add account: 1) open the platform's login screen  2) save after signing in ----
+async function beginAdd(){
+  $('#swtxt').textContent=t('opening',{p:state.cur}); $('#sw').classList.add('on');
+  const t0=Date.now();
+  let err=''; try{ err=await API.BeginAdd(state.cur);}catch(e){err=String(e);}
+  await new Promise(r=>setTimeout(r,Math.max(0,700-(Date.now()-t0))));
+  $('#sw').classList.remove('on');
+  if(err){ toast(t('failed',{msg:friendly(err)}),9000); return; }
+  state.adding=state.cur; info();
+}
+
 // ---- modal ----
 function ask(){
   const m=$('#modal'), i=$('#mi'); i.value=''; m.classList.add('on'); setTimeout(()=>i.focus(),60);
@@ -172,10 +187,9 @@ function ask(){
   $('#mc').onclick=close;
   const go=async()=>{
     const v=i.value.trim(); if(!v){i.focus();return;} close();
-    let err=''; try{ err=await API.AddAccount(state.cur,v);}catch(e){err=String(e);}
-    if(err&&err.startsWith('relogin|')) toast(friendly(err),9000);
-    else if(err) toast(t('failed',{msg:friendly(err)}),9000);
-    else toast(t('t_saved',{name:v}));
+    let err=''; try{ err=await API.SaveCurrent(state.cur,v);}catch(e){err=String(e);}
+    if(err) toast(t('failed',{msg:friendly(err)}),9000);
+    else{ state.adding=null; toast(t('t_saved',{name:v})); }
     await load();
   };
   $('#mo').onclick=go; i.onkeydown=e=>{ if(e.key==='Enter')go(); if(e.key==='Escape')close(); };

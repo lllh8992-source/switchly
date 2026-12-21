@@ -1,7 +1,7 @@
 /* Switchly - dynamic per-platform theming. Every colour is a CSS variable that
    JS retargets when you change platform, so the whole UI cross-fades. */
 :root{
-  --c1:#0d1220; --c2:#1b2440; --accent:#7c8cff; --glow:#9aa6ff;
+  --c1:#071426; --c2:#0e2f4d; --accent:#4fc3f7; --glow:#9fe3ff;
   --text:#eef1ff; --muted:rgba(238,241,255,.62);
   --glass:rgba(255,255,255,.06); --glass-b:rgba(255,255,255,.12);
   --ease:cubic-bezier(.22,1,.36,1);
@@ -216,3 +216,5 @@ html[dir=rtl] #info{text-align:center}
 .updrow{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--muted);font-size:14px}
 #updnow{margin-top:14px}
 .updrow .btn{width:auto;margin:0;padding:10px 16px}
+.addhint{max-width:520px;margin:14px auto 0;color:var(--muted);font-size:14px;line-height:1.6}
+#info .addrow{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}

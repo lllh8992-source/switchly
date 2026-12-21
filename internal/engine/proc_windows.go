@@ -129,18 +129,28 @@ func setSteamAutoLogin(account string) error {
 	return nil
 }
 
-// steamInstallPath asks the registry where Steam really is installed.
-func steamInstallPath() string {
-	cmd := exec.Command("reg", "query", `HKCU\Software\Valve\Steam`, "/v", "SteamPath")
+// regString reads one REG_SZ value through the reg tool.
+func regString(key, name string) string {
+	cmd := exec.Command("reg", "query", key, "/v", name)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
 	out, err := cmd.Output()
 	if err != nil {
 		return ""
 	}
 	for _, line := range strings.Split(string(out), "\n") {
-		if i := strings.Index(line, "REG_SZ"); i >= 0 && strings.Contains(line, "SteamPath") {
-			return filepath.FromSlash(strings.TrimSpace(line[i+len("REG_SZ"):]))
+		if i := strings.Index(line, "REG_SZ"); i >= 0 && strings.Contains(line, name) {
+			return strings.TrimSpace(line[i+len("REG_SZ"):])
 		}
 	}
 	return ""
 }
+
+// steamInstallPath asks the registry where Steam really is installed.
+func steamInstallPath() string {
+	if v := regString(`HKCU\Software\Valve\Steam`, "SteamPath"); v != "" {
+		return filepath.FromSlash(v)
+	}
+	return ""
+}
+
+func steamAutoLoginUser() string { return regString(`HKCU\Software\Valve\Steam`, "AutoLoginUser") }

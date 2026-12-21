@@ -198,3 +198,22 @@ func TestPlatformFolderToken(t *testing.T) {
 		t.Fatalf("token not expanded: %s", got)
 	}
 }
+
+func TestRestoreFolderEntryNotNested(t *testing.T) {
+	store := t.TempDir()
+	live := filepath.Join(t.TempDir(), "EA Desktop")
+	// stored the way copyAny stores a "put inside this folder" entry
+	if err := os.MkdirAll(filepath.Join(store, "ProgramData", "EA Desktop"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(store, "ProgramData", "EA Desktop", "a.txt"), []byte("x"), 0o600)
+	if err := restoreOne(store, `ProgramData\`, live+string(os.PathSeparator)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(live, "a.txt")); err != nil {
+		t.Fatal("file not restored in place: ", err)
+	}
+	if _, err := os.Stat(filepath.Join(live, "EA Desktop")); err == nil {
+		t.Fatal("folder was nested")
+	}
+}

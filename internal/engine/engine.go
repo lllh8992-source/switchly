@@ -155,44 +155,37 @@ func (e *Engine) SaveCurrent(platform, name string) error {
 	return nil
 }
 
-// AddAccount saves the account that is signed in now, then signs the platform
-// out (by clearing its local login files, never by logging out, which would
-// invalidate the saved session) and reopens it on the login screen, ready for
-// the next account.
-func (e *Engine) AddAccount(platform, name string) error {
+// BeginAdd prepares adding a new account: it closes the platform, signs it out
+// by clearing its local login files (never by logging out, which would
+// invalidate the saved sessions) and reopens it on the login screen. The user
+// signs in, comes back and presses "Save account" (SaveCurrent).
+func (e *Engine) BeginAdd(platform string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	p, err := e.platform(platform)
 	if err != nil {
 		return err
 	}
-	if n := strings.TrimSpace(name); n == "" || SanitizeName(n) == "" {
-		return coded("name", "", "")
-	}
 	if err := closePlatform(p); err != nil {
 		return err
 	}
-	cur := e.readCurrent(platform)
-	if cur != "" && validID(cur) {
-		// The live login still belongs to a saved account, so this press means
-		// "I want to sign in with a new one": keep the old copy fresh and reset.
-		e.refreshLocked(p, platform, cur)
-		if err := e.signOutLocked(p); err != nil {
-			return err
-		}
-		e.writeCurrent(platform, "")
-		_ = launch(p)
-		return coded("relogin", p.Name, "")
-	}
-	if _, err := e.saveLocked(p, platform, name); err != nil {
-		_ = launch(p) // let the user sign in, then try again
-		return err
+	if cur := e.readCurrent(platform); cur != "" && validID(cur) {
+		e.refreshLocked(p, platform, cur) // keep the old account's tokens fresh
 	}
 	if err := e.signOutLocked(p); err != nil {
 		return err
 	}
 	e.writeCurrent(platform, "")
 	return launch(p)
+}
+
+// isShared reports whether a path lives in %ProgramData% (machine-wide).
+func isShared(path string) bool {
+	pd := Expand("%ProgramData%")
+	if pd == "" || strings.Contains(pd, "%") {
+		return false
+	}
+	return strings.HasPrefix(strings.ToLower(filepath.Clean(path)), strings.ToLower(filepath.Clean(pd)))
 }
 
 // refreshLocked copies the live login back into a saved account.
@@ -244,10 +237,10 @@ func (e *Engine) saveLocked(p Platform, platform, name string) (string, error) {
 	files := filepath.Join(dst, "files")
 	found := 0
 	if p.isSteam() {
-		u, ok := steamCurrent(p)
-		if !ok {
+		u, why := steamCurrent(p)
+		if u.ID == "" {
 			os.RemoveAll(dst)
-			return "", coded("nologin", p.Name, "")
+			return "", coded("nosteam", p.Name, why)
 		}
 		if err := writeSteamRecord(files, steamRecord{SteamID: u.ID, Account: u.Account}); err != nil {
 			os.RemoveAll(dst)
@@ -261,6 +254,9 @@ func (e *Engine) saveLocked(p Platform, platform, name string) (string, error) {
 			}
 			n, err := copyAny(p.X(src), files, rel, true)
 			if err != nil {
+				if isShared(p.X(src)) {
+					continue // machine-wide folder we may not read: not part of the login
+				}
 				os.RemoveAll(dst)
 				return "", err
 			}
@@ -327,6 +323,9 @@ func (e *Engine) Switch(platform, id string) error {
 			continue
 		}
 		if err := restoreOne(src, rel, p.X(live)); err != nil {
+			if isShared(p.X(live)) {
+				continue
+			}
 			return err
 		}
 	}
@@ -336,11 +335,16 @@ func (e *Engine) Switch(platform, id string) error {
 
 func restoreOne(storeFiles, rel, live string) error {
 	rel = strings.ReplaceAll(rel, `\`, "/")
-	from, ok := safeJoin(storeFiles, filepath.FromSlash(strings.TrimSuffix(rel, "/")))
-	if !ok {
-		return errors.New("blocked unsafe path")
-	}
 	live = filepath.FromSlash(strings.ReplaceAll(live, `\`, "/"))
+	storedRel := strings.TrimSuffix(rel, "/")
+	if strings.HasSuffix(rel, "/") && !strings.ContainsAny(live, "*?") {
+		// "put it inside this folder" entries were stored as <rel>/<name of live item>
+		storedRel = filepath.ToSlash(filepath.Join(storedRel, filepath.Base(filepath.Clean(live))))
+	}
+	from, ok := safeJoin(storeFiles, filepath.FromSlash(storedRel))
+	if !ok {
+		return coded("generic", "", "blocked unsafe path")
+	}
 	if strings.ContainsAny(live, "*?") {
 		// wildcard entries were stored flat inside their folder
 		dir := filepath.Dir(live)

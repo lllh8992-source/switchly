@@ -9,3 +9,5 @@ func launch(p Platform) error        { return nil }
 
 func setSteamAutoLogin(account string) error { return nil }
 func steamInstallPath() string               { return "" }
+
+func steamAutoLoginUser() string { return "" }

@@ -27,10 +27,10 @@ func (s *Service) SaveCurrent(platform, name string) string {
 	return msg(s.eng.SaveCurrent(platform, name))
 }
 
-// AddAccount saves the signed-in account, signs the platform out and reopens
-// it on its login screen so the next account can be added right away.
-func (s *Service) AddAccount(platform, name string) string {
-	return msg(s.eng.AddAccount(platform, name))
+// BeginAdd signs the platform out and reopens it on its login screen. After
+// the user has signed in, SaveCurrent stores the new account.
+func (s *Service) BeginAdd(platform string) string {
+	return msg(s.eng.BeginAdd(platform))
 }
 
 func (s *Service) Switch(platform, id string) string {
