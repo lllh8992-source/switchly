@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -135,7 +136,7 @@ func readSteamHint() steamHint {
 
 // steamCurrent finds the account Steam is signed in with. The second result is
 // a short note on why it could not, for the error message.
-func steamCurrent(p Platform, h steamHint) (steamUser, string) {
+func steamCurrent(p Platform, h steamHint, saved map[string]bool) (steamUser, string) {
 	path := p.steamVDF()
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -165,7 +166,22 @@ func steamCurrent(p Platform, h steamHint) (steamUser, string) {
 			return u, ""
 		}
 	}
-	return steamUser{}, "could not tell which account is signed in"
+	// 4. the only account in the file that Switchly has not saved yet is the new one
+	var fresh []steamUser
+	for _, u := range valid {
+		if !saved[u.ID] {
+			fresh = append(fresh, u)
+		}
+	}
+	if len(fresh) == 1 {
+		return fresh[0], ""
+	}
+	names := make([]string, 0, len(valid))
+	for _, u := range valid {
+		names = append(names, u.Account)
+	}
+	return steamUser{}, fmt.Sprintf("Steam did not say who is signed in; active=%q auto-login=%q accounts in file: %s",
+		h.ID, h.Auto, strings.Join(names, ", "))
 }
 
 func writeSteamRecord(dir string, r steamRecord) error {

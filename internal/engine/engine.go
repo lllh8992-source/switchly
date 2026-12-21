@@ -246,7 +246,7 @@ func (e *Engine) saveLocked(p Platform, platform, name string, hint steamHint) (
 	files := filepath.Join(dst, "files")
 	found := 0
 	if p.isSteam() {
-		u, why := steamCurrent(p, hint)
+		u, why := steamCurrent(p, hint, e.savedSteamIDs(platform))
 		if u.ID == "" {
 			os.RemoveAll(dst)
 			return "", coded("nosteam", p.Name, why)
@@ -432,4 +432,15 @@ func (e *Engine) steamDuplicate(platform, steamID string) string {
 		}
 	}
 	return ""
+}
+
+func (e *Engine) savedSteamIDs(platform string) map[string]bool {
+	out := map[string]bool{}
+	list, _ := e.List(platform)
+	for _, a := range list {
+		if r, ok := readSteamRecord(filepath.Join(e.dir(platform), a.ID, "files")); ok {
+			out[r.SteamID] = true
+		}
+	}
+	return out
 }

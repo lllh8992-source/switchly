@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -42,11 +44,84 @@ type ghRelease struct {
 	} `json:"assets"`
 }
 
-func (s *Service) AppVersion() string { return Version }
+func (s *Service) AppVersion() string { return current() }
+
+// versionFile remembers which release was installed by the updater. A build
+// that was not stamped with its version (for example an exe uploaded by hand)
+// would otherwise keep offering the same update forever.
+type versionFile struct {
+	Version string `json:"version"`
+	SHA     string `json:"sha"`
+	Pending bool   `json:"pending"`
+}
+
+func versionPath() string {
+	base := os.Getenv("APPDATA")
+	if base == "" {
+		d, err := os.UserConfigDir()
+		if err != nil {
+			return ""
+		}
+		base = d
+	}
+	return filepath.Join(base, "Switchly", "version.json")
+}
+
+func fileSHA(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func readVersionFile() (versionFile, bool) {
+	var v versionFile
+	b, err := os.ReadFile(versionPath())
+	if err != nil || json.Unmarshal(b, &v) != nil {
+		return v, false
+	}
+	return v, true
+}
+
+func writeVersionFile(v versionFile) {
+	if p := versionPath(); p != "" {
+		_ = os.MkdirAll(filepath.Dir(p), 0o700)
+		b, _ := json.Marshal(v)
+		_ = os.WriteFile(p, b, 0o600)
+	}
+}
+
+// current is the version of the running program.
+func current() string {
+	if v, ok := readVersionFile(); ok && v.Version != "" && newer(v.Version, Version) {
+		if self, err := selfPath(); err == nil && fileSHA(self) == v.SHA {
+			return v.Version
+		}
+	}
+	return Version
+}
+
+// JustUpdated returns the new version once, right after an update restarted
+// the program ("" otherwise), so the UI can say the update worked.
+func (s *Service) JustUpdated() string {
+	v, ok := readVersionFile()
+	if !ok || !v.Pending {
+		return ""
+	}
+	v.Pending = false
+	writeVersionFile(v)
+	return v.Version
+}
 
 // CheckUpdate asks GitHub for the newest release.
 func (s *Service) CheckUpdate() UpdateInfo {
-	info := UpdateInfo{Current: Version}
+	info := UpdateInfo{Current: current()}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, "GET", "https://api.github.com/repos/"+repo+"/releases/latest", nil)
@@ -78,7 +153,7 @@ func (s *Service) CheckUpdate() UpdateInfo {
 			info.url = a.URL
 		}
 	}
-	info.Available = newer(info.Latest, Version) && info.url != ""
+	info.Available = newer(info.Latest, info.Current) && info.url != ""
 	lastUpdate = info
 	return info
 }
@@ -216,6 +291,7 @@ func (s *Service) ApplyUpdate() string {
 		return "update|" + err.Error()
 	}
 	os.Remove(old)
+	writeVersionFile(versionFile{Version: lastUpdate.Latest, SHA: fileSHA(newPath), Pending: true})
 	// a running exe can be renamed on Windows, just not overwritten
 	if err := os.Rename(self, old); err != nil {
 		return "update|" + err.Error()

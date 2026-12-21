@@ -13,3 +13,19 @@ func TestNewer(t *testing.T) {
 		}
 	}
 }
+
+func TestCurrentUsesStoredVersionOnlyForSameFile(t *testing.T) {
+	t.Setenv("APPDATA", t.TempDir())
+	if current() != Version {
+		t.Fatal("no stored version: expected the built-in one")
+	}
+	self, _ := selfPath()
+	writeVersionFile(versionFile{Version: "9.9.9", SHA: fileSHA(self)})
+	if current() != "9.9.9" {
+		t.Fatalf("expected stored version, got %s", current())
+	}
+	writeVersionFile(versionFile{Version: "9.9.9", SHA: "other"})
+	if current() != Version {
+		t.Fatal("stored version must be ignored for a different file")
+	}
+}

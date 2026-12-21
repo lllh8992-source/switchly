@@ -306,4 +306,5 @@ document.addEventListener('keydown',e=>{
   state.platforms.sort((a,b)=>{const x=first.indexOf(a.name),y=first.indexOf(b.name);
     return (x<0?99:x)-(y<0?99:y)||a.name.localeCompare(b.name);});
   applyStatic(); applyTheme(null); buildTiles();
+  try{ const v=await API.JustUpdated(); if(v) toast(t('upd_done',{v}),9000); }catch(e){}
 })();
