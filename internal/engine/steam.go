@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 )
 
@@ -19,7 +18,6 @@ const steamPlatform = "Steam"
 type steamUser struct {
 	ID, Account string
 	Recent      bool
-	Time        int64
 }
 
 type steamRecord struct {
@@ -53,8 +51,6 @@ func parseLoginUsers(text string) []steamUser {
 				out[cur].Account = m[4]
 			case "mostrecent":
 				out[cur].Recent = m[4] == "1"
-			case "timestamp":
-				out[cur].Time, _ = strconv.ParseInt(m[4], 10, 64)
 			}
 		}
 	}
@@ -129,17 +125,24 @@ func (p Platform) steamVDF() string {
 	return ""
 }
 
-// steamCurrent finds the account Steam is signed in with right now. The second
-// result is a short note on where it looked, for the error message.
-func steamCurrent(p Platform) (steamUser, string) {
+// steamHint is what the registry says about the signed-in account. It must be
+// read while Steam is still running (it is cleared when Steam closes).
+type steamHint struct{ ID, Auto string }
+
+func readSteamHint() steamHint {
+	return steamHint{ID: steamActiveUser(), Auto: steamAutoLoginUser()}
+}
+
+// steamCurrent finds the account Steam is signed in with. The second result is
+// a short note on why it could not, for the error message.
+func steamCurrent(p Platform, h steamHint) (steamUser, string) {
 	path := p.steamVDF()
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return steamUser{}, "no loginusers.vdf at " + path
 	}
-	users := parseLoginUsers(string(b))
-	valid := users[:0:0]
-	for _, u := range users {
+	var valid []steamUser
+	for _, u := range parseLoginUsers(string(b)) {
 		if u.Account != "" && steamSafe.MatchString(u.Account) {
 			valid = append(valid, u)
 		}
@@ -147,25 +150,22 @@ func steamCurrent(p Platform) (steamUser, string) {
 	if len(valid) == 0 {
 		return steamUser{}, "no accounts in " + path
 	}
-	for _, u := range valid {
+	for _, u := range valid { // 1. the account Steam itself reports as active
+		if h.ID != "" && u.ID == h.ID {
+			return u, ""
+		}
+	}
+	for _, u := range valid { // 2. the auto-login account
+		if h.Auto != "" && strings.EqualFold(u.Account, h.Auto) {
+			return u, ""
+		}
+	}
+	for _, u := range valid { // 3. Steam's own "most recent" flag
 		if u.Recent {
 			return u, ""
 		}
 	}
-	if auto := strings.ToLower(steamAutoLoginUser()); auto != "" {
-		for _, u := range valid {
-			if strings.ToLower(u.Account) == auto {
-				return u, ""
-			}
-		}
-	}
-	best := valid[0]
-	for _, u := range valid {
-		if u.Time > best.Time {
-			best = u
-		}
-	}
-	return best, ""
+	return steamUser{}, "could not tell which account is signed in"
 }
 
 func writeSteamRecord(dir string, r steamRecord) error {

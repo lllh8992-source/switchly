@@ -24,6 +24,8 @@ function real() {
     Switch: (p, id) => call("Switch", p, id),
     AppVersion: () => call("AppVersion"),
     CheckUpdate: () => call("CheckUpdate"),
+    StartDownload: () => call("StartDownload"),
+    DownloadStatus: () => call("DownloadStatus"),
     ApplyUpdate: () => call("ApplyUpdate"),
     Delete: (p, id) => call("Delete", p, id),
   };
@@ -49,6 +51,8 @@ function demo() {
     async BeginAdd(p) { await wait(500); return ""; },
     async AppVersion() { return "1.0.0"; },
     async CheckUpdate() { await wait(600); return { current: "1.0.0", latest: "1.0.1", available: true }; },
+    async StartDownload() { window.__dl = 0; return ""; },
+    async DownloadStatus() { window.__dl = (window.__dl || 0) + 6e6; const t = 30e6; return { downloaded: Math.min(window.__dl, t), total: t, finished: window.__dl >= t }; },
     async ApplyUpdate() { await wait(800); return ""; },
     async Switch(p, id) { await wait(1100); cur[p] = id; return ""; },
     async Delete(p, id) { DB[p] = (DB[p] || []).filter((a) => a.id !== id); save(); return ""; },

@@ -10,7 +10,10 @@ type Service struct {
 	eng *engine.Engine
 }
 
-func NewService(e *engine.Engine) *Service { return &Service{eng: e} }
+func NewService(e *engine.Engine) *Service {
+	go cleanupOld()
+	return &Service{eng: e}
+}
 
 func (s *Service) ListPlatforms() []engine.PlatformInfo { return s.eng.Platforms() }
 

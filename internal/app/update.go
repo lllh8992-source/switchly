@@ -7,10 +7,10 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -83,58 +83,161 @@ func (s *Service) CheckUpdate() UpdateInfo {
 	return info
 }
 
-// ApplyUpdate downloads the new Switchly.exe, swaps it in place of the running
-// one, starts it and quits. Returns "" on success or an error text.
-func (s *Service) ApplyUpdate() string {
+// DownloadInfo reports the progress of the background download.
+type DownloadInfo struct {
+	Downloaded int64  `json:"downloaded"`
+	Total      int64  `json:"total"`
+	Running    bool   `json:"running"`
+	Finished   bool   `json:"finished"`
+	Error      string `json:"error,omitempty"`
+}
+
+var (
+	dlMu sync.Mutex
+	dl   DownloadInfo
+)
+
+func selfPath() (string, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	if r, err := filepath.EvalSymlinks(self); err == nil {
+		self = r
+	}
+	return self, nil
+}
+
+// StartDownload begins downloading the new Switchly.exe next to the running
+// one. The UI polls DownloadStatus to show progress.
+func (s *Service) StartDownload() string {
+	dlMu.Lock()
+	defer dlMu.Unlock()
+	if dl.Running {
+		return ""
+	}
 	if !lastUpdate.Available || lastUpdate.url == "" {
 		return "noupdate|"
 	}
-	self, err := os.Executable()
+	self, err := selfPath()
 	if err != nil {
 		return "update|" + err.Error()
 	}
-	self, _ = filepath.EvalSymlinks(self)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	dl = DownloadInfo{Running: true}
+	go download(lastUpdate.url, self+".new")
+	return ""
+}
+
+func setDL(f func(d *DownloadInfo)) { dlMu.Lock(); f(&dl); dlMu.Unlock() }
+
+func fail(path, msg string) {
+	os.Remove(path)
+	setDL(func(d *DownloadInfo) { d.Running = false; d.Error = msg })
+}
+
+func download(url, newPath string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, "GET", lastUpdate.url, nil)
+	req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
 	req.Header.Set("User-Agent", "Switchly")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return "network|" + err.Error()
+		fail(newPath, "network|"+err.Error())
+		return
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return fmt.Sprintf("network|HTTP %d", resp.StatusCode)
+		fail(newPath, fmt.Sprintf("network|HTTP %d", resp.StatusCode))
+		return
 	}
-	newPath := self + ".new"
+	setDL(func(d *DownloadInfo) { d.Total = resp.ContentLength })
 	f, err := os.OpenFile(newPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755)
+	if err != nil {
+		fail(newPath, "update|"+err.Error())
+		return
+	}
+	buf := make([]byte, 64<<10)
+	var n int64
+	for {
+		k, rerr := resp.Body.Read(buf)
+		if k > 0 {
+			if _, werr := f.Write(buf[:k]); werr != nil {
+				f.Close()
+				fail(newPath, "update|"+werr.Error())
+				return
+			}
+			n += int64(k)
+			if n > maxExeSize {
+				f.Close()
+				fail(newPath, "update|file too large")
+				return
+			}
+			nn := n
+			setDL(func(d *DownloadInfo) { d.Downloaded = nn })
+		}
+		if rerr == io.EOF {
+			break
+		}
+		if rerr != nil {
+			f.Close()
+			fail(newPath, "network|"+rerr.Error())
+			return
+		}
+	}
+	f.Close()
+	if n < 1<<20 || !isPE(newPath) {
+		fail(newPath, "update|download is not a valid program")
+		return
+	}
+	setDL(func(d *DownloadInfo) { d.Running = false; d.Finished = true; d.Downloaded = n; d.Total = n })
+}
+
+func (s *Service) DownloadStatus() DownloadInfo {
+	dlMu.Lock()
+	defer dlMu.Unlock()
+	return dl
+}
+
+// ApplyUpdate swaps the downloaded file in place of the running one and
+// restarts Switchly. Returns "" on success or an error text.
+func (s *Service) ApplyUpdate() string {
+	dlMu.Lock()
+	ready := dl.Finished
+	dlMu.Unlock()
+	if !ready {
+		return "noupdate|"
+	}
+	self, err := selfPath()
 	if err != nil {
 		return "update|" + err.Error()
 	}
-	n, err := io.Copy(f, io.LimitReader(resp.Body, maxExeSize))
-	f.Close()
-	if err != nil || n < 1<<20 || !isPE(newPath) {
-		os.Remove(newPath)
-		return "update|download is not a valid program"
+	newPath, old := self+".new", self+".old"
+	if _, err := os.Stat(newPath); err != nil {
+		return "update|" + err.Error()
 	}
-	old := self + ".old"
 	os.Remove(old)
 	// a running exe can be renamed on Windows, just not overwritten
 	if err := os.Rename(self, old); err != nil {
-		os.Remove(newPath)
 		return "update|" + err.Error()
 	}
 	if err := os.Rename(newPath, self); err != nil {
 		_ = os.Rename(old, self) // put the working version back
 		return "update|" + err.Error()
 	}
-	cmd := exec.Command(self)
-	cmd.Dir = filepath.Dir(self)
-	if err := cmd.Start(); err != nil {
+	// Start the new one only after this process has exited, otherwise the
+	// single-instance lock makes it quit immediately.
+	if err := relaunchLater(self); err != nil {
 		return "update|" + err.Error()
 	}
-	go func() { time.Sleep(400 * time.Millisecond); os.Exit(0) }()
+	go func() { time.Sleep(500 * time.Millisecond); os.Exit(0) }()
 	return ""
+}
+
+// cleanupOld removes the previous version left behind by an update.
+func cleanupOld() {
+	if self, err := selfPath(); err == nil {
+		os.Remove(self + ".old")
+	}
 }
 
 func isPE(path string) bool {

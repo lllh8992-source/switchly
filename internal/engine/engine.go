@@ -141,18 +141,27 @@ func (e *Engine) SaveCurrent(platform, name string) error {
 	if err != nil {
 		return err
 	}
-	if p.ExitBeforeSave {
+	var hint steamHint
+	closed := false
+	if p.isSteam() {
+		// read who is signed in while Steam still runs, then let it quit
+		// cleanly so loginusers.vdf is complete
+		hint = readSteamHint()
+		if err := steamShutdown(p); err != nil {
+			return err
+		}
+		closed = true
+	} else if p.ExitBeforeSave {
 		if err := closePlatform(p); err != nil {
 			return err
 		}
+		closed = true
 	}
-	if _, err := e.saveLocked(p, platform, name); err != nil {
-		return err
-	}
-	if p.ExitBeforeSave {
+	_, serr := e.saveLocked(p, platform, name, hint)
+	if closed {
 		_ = launch(p) // we closed it to copy the files: open it again
 	}
-	return nil
+	return serr
 }
 
 // BeginAdd prepares adding a new account: it closes the platform, signs it out
@@ -221,7 +230,7 @@ func (e *Engine) signOutLocked(p Platform) error {
 
 // saveLocked copies the live login into a new store entry. Caller holds e.mu
 // and has already closed the platform when that is needed.
-func (e *Engine) saveLocked(p Platform, platform, name string) (string, error) {
+func (e *Engine) saveLocked(p Platform, platform, name string, hint steamHint) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || SanitizeName(name) == "" {
 		return "", coded("name", "", "")
@@ -237,10 +246,14 @@ func (e *Engine) saveLocked(p Platform, platform, name string) (string, error) {
 	files := filepath.Join(dst, "files")
 	found := 0
 	if p.isSteam() {
-		u, why := steamCurrent(p)
+		u, why := steamCurrent(p, hint)
 		if u.ID == "" {
 			os.RemoveAll(dst)
 			return "", coded("nosteam", p.Name, why)
+		}
+		if old := e.steamDuplicate(platform, u.ID); old != "" {
+			os.RemoveAll(dst)
+			return "", coded("exists", p.Name, old)
 		}
 		if err := writeSteamRecord(files, steamRecord{SteamID: u.ID, Account: u.Account}); err != nil {
 			os.RemoveAll(dst)
@@ -408,4 +421,15 @@ func validID(id string) bool {
 		}
 	}
 	return true
+}
+
+// steamDuplicate returns the name of the saved account that already has this SteamID.
+func (e *Engine) steamDuplicate(platform, steamID string) string {
+	list, _ := e.List(platform)
+	for _, a := range list {
+		if r, ok := readSteamRecord(filepath.Join(e.dir(platform), a.ID, "files")); ok && r.SteamID == steamID {
+			return a.Name
+		}
+	}
+	return ""
 }

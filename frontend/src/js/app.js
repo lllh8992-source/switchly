@@ -153,7 +153,7 @@ function go(i){
 }
 
 async function doSwitch(a){
-  $('#swtxt').textContent=t('switching',{name:a.name}); $('#sw').classList.add('on');
+  $('#swtxt').textContent=t('switching',{name:a.name}); $('#swl').textContent=(a.name[0]||'?').toUpperCase(); $('#sw').classList.add('on');
   const t0=Date.now();
   let err=''; try{ err=await API.Switch(state.cur,a.id);}catch(e){err=String(e);}
   const rest=Math.max(0,700-(Date.now()-t0)); await new Promise(r=>setTimeout(r,rest));
@@ -171,7 +171,7 @@ async function doDelete(a){
 
 // ---- add account: 1) open the platform's login screen  2) save after signing in ----
 async function beginAdd(){
-  $('#swtxt').textContent=t('opening',{p:state.cur}); $('#sw').classList.add('on');
+  $('#swtxt').textContent=t('opening',{p:state.cur}); $('#swl').textContent=(state.cur[0]||'?').toUpperCase(); $('#sw').classList.add('on');
   const t0=Date.now();
   let err=''; try{ err=await API.BeginAdd(state.cur);}catch(e){err=String(e);}
   await new Promise(r=>setTimeout(r,Math.max(0,700-(Date.now()-t0))));
@@ -244,17 +244,34 @@ function refreshLang(){
 const upd={};
 async function showVersion(){ try{ $('#ver').textContent=t('upd_version',{v:await API.AppVersion()}); }catch(e){ $('#ver').textContent=''; } }
 const fe=e=>{ const s=String(e||''); const i=s.indexOf('|'); return i<0?friendly(s):friendly(s.slice(0,i)+'||'+s.slice(i+1).replace(/\|/g,'/')); };
+const mb=n=>(n/1048576).toFixed(1);
+let pollT=null;
 $('#updcheck').onclick=async()=>{
+  clearInterval(pollT);
   $('#updmsg').textContent=t('upd_checking'); $('#updnow').style.display='none';
   let r; try{ r=await API.CheckUpdate(); }catch(e){ $('#updmsg').textContent=fe('network|'+e); return; }
   if(r.error){ $('#updmsg').textContent=fe(r.error); return; }
-  if(r.available){ $('#updmsg').textContent=t('upd_found',{v:r.latest}); $('#updnow').style.display='block'; }
+  if(r.available){ $('#updmsg').textContent=t('upd_found',{v:r.latest}); upd.mode='download'; $('#updnow').textContent=t('upd_download'); $('#updnow').style.display='block'; }
   else $('#updmsg').textContent=t('upd_latest',{v:r.current});
 };
 $('#updnow').onclick=async()=>{
-  $('#updmsg').textContent=t('upd_doing'); $('#updnow').style.display='none';
-  let err=''; try{ err=await API.ApplyUpdate(); }catch(e){ err=String(e); }
-  if(err) $('#updmsg').textContent=fe(err);
+  $('#updnow').style.display='none';
+  if(upd.mode==='download'){
+    let err=''; try{ err=await API.StartDownload(); }catch(e){ err=String(e); }
+    if(err){ $('#updmsg').textContent=fe(err); return; }
+    $('#updmsg').innerHTML='<div class="bar2"><i id="upbar"></i></div><span id="uptxt"></span>';
+    pollT=setInterval(async()=>{
+      let d; try{ d=await API.DownloadStatus(); }catch(e){ return; }
+      if(d.error){ clearInterval(pollT); $('#updmsg').textContent=fe(d.error); return; }
+      const pct=d.total>0?Math.min(100,d.downloaded*100/d.total):0;
+      if($('#upbar')){ $('#upbar').style.width=pct+'%'; $('#uptxt').textContent=t('upd_progress',{a:mb(d.downloaded),b:mb(d.total)}); }
+      if(d.finished){ clearInterval(pollT); $('#updmsg').textContent=t('upd_ready'); upd.mode='apply'; $('#updnow').textContent=t('upd_now'); $('#updnow').style.display='block'; }
+    },250);
+  }else{
+    $('#updmsg').textContent=t('upd_restarting');
+    let err=''; try{ err=await API.ApplyUpdate(); }catch(e){ err=String(e); }
+    if(err) $('#updmsg').textContent=fe(err);
+  }
 };
 const openSettings=()=>{ showVersion(); $('#updmsg').textContent=''; $('#updnow').style.display='none'; fillSettings(); $('#smodal').classList.add('on'); };
 const closeSettings=()=>$('#smodal').classList.remove('on');

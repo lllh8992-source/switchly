@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -91,7 +92,7 @@ func launch(p Platform) error {
 		return nil // path unknown; the swap itself already succeeded
 	}
 	if _, err := os.Stat(exe); err != nil {
-		return nil
+		return coded("launch", p.Name, "program not found: "+exe)
 	}
 	args := []string{}
 	if p.ExeExtraArgs != "" {
@@ -151,6 +152,52 @@ func steamInstallPath() string {
 		return filepath.FromSlash(v)
 	}
 	return ""
+}
+
+// regDWORD reads a REG_DWORD value (0 when missing).
+func regDWORD(key, name string) uint64 {
+	cmd := exec.Command("reg", "query", key, "/v", name)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
+	out, err := cmd.Output()
+	if err != nil {
+		return 0
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		if i := strings.Index(line, "REG_DWORD"); i >= 0 && strings.Contains(line, name) {
+			v, _ := strconv.ParseUint(strings.TrimPrefix(strings.ToLower(strings.TrimSpace(line[i+len("REG_DWORD"):])), "0x"), 16, 64)
+			return v
+		}
+	}
+	return 0
+}
+
+// steamActiveUser is the SteamID64 of the account signed in right now ("" = none).
+func steamActiveUser() string {
+	v := regDWORD(`HKCU\Software\Valve\Steam\ActiveProcess`, "ActiveUser")
+	if v == 0 {
+		return ""
+	}
+	return strconv.FormatUint(76561197960265728+v, 10)
+}
+
+// steamShutdown asks Steam to quit cleanly so it writes its files, and falls
+// back to ending it if it does not.
+func steamShutdown(p Platform) error {
+	if exe := p.ExePath(); exe != "" {
+		if _, err := os.Stat(exe); err == nil {
+			cmd := exec.Command(exe, "-shutdown")
+			cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
+			_ = cmd.Run()
+			for i := 0; i < 40; i++ {
+				if len(running([]string{"steam.exe"})) == 0 {
+					time.Sleep(500 * time.Millisecond)
+					return nil
+				}
+				time.Sleep(500 * time.Millisecond)
+			}
+		}
+	}
+	return closePlatform(p)
 }
 
 func steamAutoLoginUser() string { return regString(`HKCU\Software\Valve\Steam`, "AutoLoginUser") }

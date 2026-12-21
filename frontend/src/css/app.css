@@ -218,3 +218,14 @@ html[dir=rtl] #info{text-align:center}
 .updrow .btn{width:auto;margin:0;padding:10px 16px}
 .addhint{max-width:520px;margin:14px auto 0;color:var(--muted);font-size:14px;line-height:1.6}
 #info .addrow{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+
+#sw .orbs{position:relative;width:130px;height:130px;display:grid;place-items:center}
+#sw .ring{position:absolute;inset:-16px;border-radius:50%;border:5px solid color-mix(in srgb,var(--accent) 22%,transparent);
+  border-top-color:var(--accent);border-right-color:var(--glow);animation:spin 1s linear infinite;box-shadow:0 0 50px -6px var(--accent)}
+#sw .core{width:100%;height:100%;border-radius:50%;display:grid;place-items:center;font-size:68px;font-weight:900;color:#fff;
+  background:radial-gradient(circle at 32% 26%,var(--glow),var(--accent) 42%,var(--c2) 100%);
+  box-shadow:0 20px 40px -16px rgba(0,0,0,.8),0 0 60px -8px var(--accent),inset 0 -10px 24px rgba(0,0,0,.35);
+  text-shadow:0 4px 14px rgba(0,0,0,.4);animation:breathe 1.6s ease-in-out infinite}
+@keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+.bar2{height:8px;border-radius:99px;background:var(--glass);overflow:hidden;margin-bottom:8px}
+.bar2 i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--glow));transition:width .25s}

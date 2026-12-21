@@ -11,3 +11,6 @@ func setSteamAutoLogin(account string) error { return nil }
 func steamInstallPath() string               { return "" }
 
 func steamAutoLoginUser() string { return "" }
+
+func steamActiveUser() string        { return "" }
+func steamShutdown(p Platform) error { return nil }
