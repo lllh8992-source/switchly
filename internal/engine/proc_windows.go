@@ -180,24 +180,31 @@ func steamActiveUser() string {
 	return strconv.FormatUint(76561197960265728+v, 10)
 }
 
-// steamShutdown asks Steam to quit cleanly so it writes its files, and falls
-// back to ending it if it does not.
-func steamShutdown(p Platform) error {
+// steamShutdown asks Steam to quit cleanly so it writes its login files. If it
+// does not quit in time, force ends it (force=true) or reports an error, since
+// ending Steam abruptly can lose a login that was just made.
+func steamShutdown(p Platform, force bool) error {
+	if len(running([]string{"steam.exe"})) == 0 {
+		return nil
+	}
 	if exe := p.ExePath(); exe != "" {
 		if _, err := os.Stat(exe); err == nil {
 			cmd := exec.Command(exe, "-shutdown")
 			cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
 			_ = cmd.Run()
-			for i := 0; i < 40; i++ {
-				if len(running([]string{"steam.exe"})) == 0 {
-					time.Sleep(500 * time.Millisecond)
-					return nil
-				}
-				time.Sleep(500 * time.Millisecond)
-			}
 		}
 	}
-	return closePlatform(p)
+	for i := 0; i < 90; i++ { // up to ~45 s
+		if len(running([]string{"steam.exe"})) == 0 {
+			time.Sleep(1500 * time.Millisecond) // let it finish writing
+			return nil
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	if force {
+		return closePlatform(p)
+	}
+	return coded("steamclose", p.Name, "")
 }
 
 func steamAutoLoginUser() string { return regString(`HKCU\Software\Valve\Steam`, "AutoLoginUser") }

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 )
 
 //go:embed platforms.json
@@ -56,6 +57,19 @@ func (p Platform) ExePath() string {
 			if _, err := os.Stat(x); err == nil {
 				return x
 			}
+		}
+	}
+	if p.Name == "Roblox" {
+		// the player lives in a version-named folder: Versions\version-xxxx\
+		ms, _ := filepath.Glob(Expand(`%LocalAppData%\Roblox\Versions\*\RobloxPlayerBeta.exe`))
+		best, bt := "", time.Time{}
+		for _, m := range ms {
+			if st, err := os.Stat(m); err == nil && st.ModTime().After(bt) {
+				best, bt = m, st.ModTime()
+			}
+		}
+		if best != "" {
+			return best
 		}
 	}
 	first := ""

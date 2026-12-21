@@ -147,7 +147,9 @@ func (e *Engine) SaveCurrent(platform, name string) error {
 		// read who is signed in while Steam still runs, then let it quit
 		// cleanly so loginusers.vdf is complete
 		hint = readSteamHint()
-		if err := steamShutdown(p); err != nil {
+		steamLog("save: hint active=%q auto=%q", hint.ID, hint.Auto)
+		if err := steamShutdown(p, false); err != nil {
+			steamLog("save: Steam did not close cleanly: %v", err)
 			return err
 		}
 		closed = true
@@ -247,6 +249,7 @@ func (e *Engine) saveLocked(p Platform, platform, name string, hint steamHint) (
 	found := 0
 	if p.isSteam() {
 		u, why := steamCurrent(p, hint, e.savedSteamIDs(platform))
+		steamLog("save: picked id=%q account=%q why=%q", u.ID, u.Account, why)
 		if u.ID == "" {
 			os.RemoveAll(dst)
 			return "", coded("nosteam", p.Name, why)
@@ -306,7 +309,11 @@ func (e *Engine) Switch(platform, id string) error {
 	if _, err := os.Stat(src); err != nil {
 		return coded("notfound", "", "")
 	}
-	if err := closePlatform(p); err != nil {
+	if p.isSteam() {
+		if err := steamShutdown(p, true); err != nil {
+			return err
+		}
+	} else if err := closePlatform(p); err != nil {
 		return err
 	}
 	if p.isSteam() {

@@ -12,5 +12,5 @@ func steamInstallPath() string               { return "" }
 
 func steamAutoLoginUser() string { return "" }
 
-func steamActiveUser() string        { return "" }
-func steamShutdown(p Platform) error { return nil }
+func steamActiveUser() string                    { return "" }
+func steamShutdown(p Platform, force bool) error { return nil }

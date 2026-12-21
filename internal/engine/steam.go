@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // Steam keeps every remembered account inside config\loginusers.vdf and decides
@@ -166,12 +167,7 @@ func steamCurrent(p Platform, h steamHint, saved map[string]bool) (steamUser, st
 			return u, ""
 		}
 	}
-	// 4. Steam itself says who is signed in, but has not written them to the
-	//    file yet: the registry holds both the SteamID and the account name
-	if h.ID != "" && steamSafe.MatchString(h.Auto) && !saved[h.ID] {
-		return steamUser{ID: h.ID, Account: h.Auto}, ""
-	}
-	// 5. the only account in the file that Switchly has not saved yet is the new one
+	// 4. the only account in the file that Switchly has not saved yet is the new one
 	var fresh []steamUser
 	for _, u := range valid {
 		if !saved[u.ID] {
@@ -217,7 +213,7 @@ func steamApply(p Platform, id, account string) error {
 		return coded("nologin", p.Name, "")
 	}
 	tmp := path + ".switchly"
-	if err := os.WriteFile(tmp, []byte(setMostRecent(ensureUserIf(string(b), id, account), id)), 0o600); err != nil {
+	if err := os.WriteFile(tmp, []byte(setMostRecent(string(b), id)), 0o600); err != nil {
 		return err
 	}
 	if err := os.Rename(tmp, path); err != nil {
@@ -227,37 +223,19 @@ func steamApply(p Platform, id, account string) error {
 	return setSteamAutoLogin(account)
 }
 
-// ensureUser adds a minimal entry for the account when Steam's file does not
-// list it yet, so Steam shows it and can sign in with the stored token.
-func ensureUser(text, id, account string) string {
-	for _, u := range parseLoginUsers(text) {
-		if u.ID == id {
-			return text
-		}
+// steamLog appends a line to %AppData%\Switchly\steam-debug.log. It only holds
+// account names and ids (never passwords) and helps to diagnose a failed save.
+func steamLog(format string, args ...any) {
+	base := os.Getenv("APPDATA")
+	if base == "" {
+		return
 	}
-	i := strings.LastIndex(text, "}")
-	if i < 0 {
-		return text
+	dir := filepath.Join(base, "Switchly")
+	_ = os.MkdirAll(dir, 0o700)
+	f, err := os.OpenFile(filepath.Join(dir, "steam-debug.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return
 	}
-	nl := "\n"
-	if strings.Contains(text, "\r\n") {
-		nl = "\r\n"
-	}
-	block := "\t\"" + id + "\"" + nl + "\t{" + nl +
-		"\t\t\"AccountName\"\t\t\"" + account + "\"" + nl +
-		"\t\t\"PersonaName\"\t\t\"" + account + "\"" + nl +
-		"\t\t\"RememberPassword\"\t\t\"1\"" + nl +
-		"\t\t\"WantsOfflineMode\"\t\t\"0\"" + nl +
-		"\t\t\"SkipOfflineModeWarning\"\t\t\"0\"" + nl +
-		"\t\t\"AllowAutoLogin\"\t\t\"1\"" + nl +
-		"\t\t\"MostRecent\"\t\t\"0\"" + nl +
-		"\t}" + nl
-	return text[:i] + block + text[i:]
-}
-
-func ensureUserIf(text, id, account string) string {
-	if id == "" || account == "" {
-		return text
-	}
-	return ensureUser(text, id, account)
+	defer f.Close()
+	fmt.Fprintf(f, time.Now().Format("2006-01-02 15:04:05 ")+format+"\n", args...)
 }
