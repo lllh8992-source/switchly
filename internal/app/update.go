@@ -50,8 +50,10 @@ type UpdateInfo struct {
 var lastUpdate UpdateInfo
 
 type ghRelease struct {
-	Tag    string `json:"tag_name"`
-	Assets []struct {
+	Tag        string `json:"tag_name"`
+	Draft      bool   `json:"draft"`
+	Prerelease bool   `json:"prerelease"`
+	Assets     []struct {
 		Name string `json:"name"`
 		URL  string `json:"browser_download_url"`
 	} `json:"assets"`
@@ -132,12 +134,14 @@ func (s *Service) JustUpdated() string {
 	return v.Version
 }
 
-// CheckUpdate asks GitHub for the newest release.
+// CheckUpdate asks GitHub for the newest release. It looks at the recent
+// releases and picks the highest version that has Switchly.exe attached, so it
+// does not depend on which release GitHub happens to call "latest".
 func (s *Service) CheckUpdate() UpdateInfo {
 	info := UpdateInfo{Current: current()}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, "GET", "https://api.github.com/repos/"+repo+"/releases/latest", nil)
+	req, _ := http.NewRequestWithContext(ctx, "GET", "https://api.github.com/repos/"+repo+"/releases?per_page=20", nil)
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "Switchly")
 	resp, err := http.DefaultClient.Do(req)
@@ -154,21 +158,49 @@ func (s *Service) CheckUpdate() UpdateInfo {
 		info.Error = fmt.Sprintf("network|HTTP %d", resp.StatusCode)
 		return info
 	}
-	var r ghRelease
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&r); err != nil {
+	var list []ghRelease
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&list); err != nil {
 		info.Error = "network|" + err.Error()
 		return info
 	}
-	info.Latest = strings.TrimPrefix(r.Tag, "v")
-	for _, a := range r.Assets {
-		// only ever download from this repository's own release assets
-		if a.Name == assetName && strings.HasPrefix(a.URL, "https://github.com/"+repo+"/releases/download/") {
-			info.url = a.URL
+	best := ""
+	for _, r := range list {
+		if r.Draft || r.Prerelease {
+			continue
+		}
+		ver := cleanTag(r.Tag)
+		url := ""
+		for _, a := range r.Assets {
+			// only ever download from this repository's own release assets
+			if a.Name == assetName && strings.HasPrefix(a.URL, "https://github.com/"+repo+"/releases/download/") {
+				url = a.URL
+			}
+		}
+		if url == "" || ver == "" {
+			continue
+		}
+		if best == "" || newer(ver, best) {
+			best, info.url = ver, url
 		}
 	}
-	info.Available = newer(info.Latest, info.Current) && info.url != ""
+	if best == "" {
+		info.Error = "norelease|"
+		return info
+	}
+	info.Latest = best
+	info.Available = newer(info.Latest, info.Current)
 	lastUpdate = info
 	return info
+}
+
+// cleanTag turns "v1.0.6" (or "V1.0.6-beta") into "1.0.6".
+func cleanTag(tag string) string {
+	t := strings.TrimSpace(tag)
+	t = strings.TrimPrefix(strings.TrimPrefix(t, "v"), "V")
+	if i := strings.IndexAny(t, "-+ "); i >= 0 {
+		t = t[:i]
+	}
+	return t
 }
 
 // DownloadInfo reports the progress of the background download.

@@ -1,6 +1,7 @@
 import { THEMES } from './themes.js';
 import { API } from './bridge.js';
 import LOGOS from './logos.js';
+import { initBackgrounds, applyBg } from './backgrounds.js';
 import { t, accCount, friendly, applyStatic, setLang, getLang, LANGS } from './i18n.js';
 
 const $=s=>document.querySelector(s);
@@ -305,6 +306,6 @@ document.addEventListener('keydown',e=>{
   const first=['Steam','Riot Games','Discord','WhatsApp (Microsoft Store)','Epic Games','BattleNet','Roblox','EA Desktop'];
   state.platforms.sort((a,b)=>{const x=first.indexOf(a.name),y=first.indexOf(b.name);
     return (x<0?99:x)-(y<0?99:y)||a.name.localeCompare(b.name);});
-  applyStatic(); applyTheme(null); buildTiles();
+  applyStatic(); applyTheme(null); buildTiles(); initBackgrounds(toast);
   try{ const v=await API.JustUpdated(); if(v) toast(t('upd_done',{v}),9000); }catch(e){}
 })();

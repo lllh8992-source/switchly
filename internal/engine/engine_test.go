@@ -245,3 +245,30 @@ func TestSteamAutoImportAndIgnore(t *testing.T) {
 		t.Fatal("removed account came back")
 	}
 }
+
+func TestSteamExplicitSaveIgnoresRemovedList(t *testing.T) {
+	tmp := t.TempDir()
+	cfg := filepath.Join(tmp, "Steam", "config")
+	os.MkdirAll(cfg, 0o755)
+	os.WriteFile(filepath.Join(tmp, "Steam", "steam.exe"), []byte("x"), 0o755)
+	os.WriteFile(filepath.Join(cfg, "loginusers.vdf"), []byte(sampleVDF), 0o644)
+	p := Platform{Name: "Steam", ExeLocationDefault: StringList{filepath.Join(tmp, "Steam", "steam.exe")}}
+	e := &Engine{store: filepath.Join(tmp, "s"), cat: map[string]Platform{"Steam": p}}
+	if _, err := e.SyncSteam("Steam", ""); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := e.List("Steam")
+	for _, a := range list { // user deletes both while testing
+		e.Delete("Steam", a.ID)
+	}
+	if err := e.saveSteamLocked(p, "Steam", "Second", steamHint{ID: "76561198000000002"}); err != nil {
+		t.Fatal(err)
+	}
+	list, _ = e.List("Steam")
+	if len(list) != 1 || list[0].Name != "Second" {
+		t.Fatalf("list: %+v", list)
+	}
+	if err := e.saveSteamLocked(p, "Steam", "Again", steamHint{ID: "76561198000000002"}); err == nil {
+		t.Fatal("duplicate save should fail")
+	}
+}

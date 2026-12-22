@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="/css/app.css">
 </head><body>
 <div id="bg"><i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i></div>
+<div id="art" class="art"></div>
 <div id="wash"></div>
 
 <!-- Home: a tile for every platform -->
@@ -56,12 +57,21 @@
   <h2 data-i18n="set_title">Settings</h2>
   <h3 data-i18n="set_lang">Language</h3>
   <div class="chips" id="langs"></div>
+  <h3 data-i18n="bg_btn">Backgrounds</h3>
+  <button class="btn ghost bgopen" id="bgopen"><span id="bgcur"></span><b data-i18n="bg_btn">Backgrounds</b></button>
   <h3 data-i18n="upd_btn">Check for updates</h3>
   <div class="updrow"><span id="ver"></span><button class="btn ghost" id="updcheck" data-i18n="upd_btn">Check for updates</button></div>
   <p class="about" id="updmsg"></p>
   <button class="btn" id="updnow" style="display:none" data-i18n="upd_now">Update now</button>
   <p class="about" data-i18n="set_about"></p>
   <button class="btn" id="sclose" data-i18n="close">Close</button>
+</div></div>
+
+<div id="bmodal"><div class="pbox bbox">
+  <h2 data-i18n="bg_title">Choose a background</h2>
+  <div class="bggrid" id="bggrid"></div>
+  <input type="file" id="bgfile" accept="image/*" hidden>
+  <button class="btn" id="bclose" data-i18n="close">Close</button>
 </div></div>
 
 <div id="sw"><div class="orbs"><i class="ring"></i><div class="core" id="swl"></div></div><p id="swtxt"></p></div>

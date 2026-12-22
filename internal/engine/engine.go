@@ -152,15 +152,10 @@ func (e *Engine) SaveCurrent(platform, name string) error {
 			steamLog("save: Steam did not close cleanly: %v", err)
 			return err
 		}
-		added, err := e.syncSteamLocked(platform, name)
+		err := e.saveSteamLocked(p, platform, name, hint)
 		_ = launch(p)
 		if err != nil {
 			return err
-		}
-		if len(added) == 0 {
-			_, why := steamCurrent(p, hint, e.savedSteamIDs(platform))
-			steamLog("save: nothing new: %s", why)
-			return coded("nosteam", p.Name, why)
 		}
 		return nil
 	} else if p.ExitBeforeSave {

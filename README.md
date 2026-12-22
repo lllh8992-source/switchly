@@ -15,7 +15,9 @@ Switch between accounts on Windows in seconds — **no passwords saved**. Switch
 - **Platforms:** Steam, Riot Games, Epic Games, EA Desktop, Roblox, WhatsApp, Discord and more. Show only the ones you use from **Manage Platforms**.
 - **Safe local switching:** closes the platform, swaps the session files, and starts it again with the chosen account. Everything stays on your PC.
 - **Looks:** every platform has its own colours and logo, with smooth animations. Choose **Orbs** or **Cards** for your accounts.
+- **Backgrounds:** pick *Default*, *Aurora*, *Space* or *Neon grid*, or add your own picture, from **⚙ Settings → Backgrounds**.
 - **Languages:** العربية · English · Français (open **⚙ Settings**).
+- **Automatic updates:** **⚙ Settings → Check for updates** finds the newest release on GitHub, downloads it with a progress bar and restarts Switchly on the new version.
 
 ## Download
 
@@ -28,14 +30,14 @@ Switch between accounts on Windows in seconds — **no passwords saved**. Switch
 
 ## How to use
 
-1. Sign in to the platform (for example Riot) normally.
-2. In Switchly open the platform and press **＋ Add account**, then give the account a name.
-3. Sign in with your next account, and repeat.
-4. To switch, pick an account and press **Switch to this account**.
+1. In Switchly open the platform and press **＋ Add account**. The platform restarts on its login screen.
+2. Sign in with the account you want to add, then come back to Switchly and press **Save account** and give it a name.
+3. Repeat for every account. To switch, pick an account and press **Switch to this account**.
+4. For **Steam**, tick *Remember me* when you sign in so Steam keeps the account.
 
 ### Known limits
 
-Platforms that keep their login in the Windows registry or Credential Manager (notably **Steam's auto-login** and the new Epic launcher) are not fully handled yet. Support is being added platform by platform.
+Platforms that keep their login in the Windows registry or Credential Manager (for example the new Epic launcher) are not fully handled yet. Steam accounts rely on Steam's own *Remember me*. Support is being added platform by platform.
 
 ## Build
 
@@ -45,3 +47,6 @@ Builds are published automatically on **Releases** by GitHub Actions. To build l
 cd frontend && npm install && npm run build && cd ..
 go mod tidy
 go build -ldflags "-s -w -H windowsgui" -o Switchly.exe .
+```
+
+The version number comes from `internal/app/VERSION`. Tag builds (`v1.0.7`) write it automatically.

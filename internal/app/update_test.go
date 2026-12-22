@@ -29,3 +29,11 @@ func TestCurrentUsesStoredVersionOnlyForSameFile(t *testing.T) {
 		t.Fatal("stored version must be ignored for a different file")
 	}
 }
+
+func TestCleanTag(t *testing.T) {
+	for in, want := range map[string]string{"v1.0.6": "1.0.6", "1.2.3": "1.2.3", "V2.0.0-beta": "2.0.0", " v1.0.7 ": "1.0.7"} {
+		if got := cleanTag(in); got != want {
+			t.Errorf("cleanTag(%q)=%q want %q", in, got, want)
+		}
+	}
+}

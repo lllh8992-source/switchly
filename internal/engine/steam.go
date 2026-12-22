@@ -370,3 +370,51 @@ func (e *Engine) syncSteamLocked(platform, nameForNew string) ([]steamUser, erro
 	}
 	return added, nil
 }
+
+// saveSteamLocked is the "Save account" button for Steam. Unlike the automatic
+// list sync it ignores the "removed" list: when the user presses Save, they
+// want the account they just signed in with, even if they deleted an account
+// with the same login earlier.
+func (e *Engine) saveSteamLocked(p Platform, platform, name string, hint steamHint) error {
+	users, _ := steamUsers(p)
+	saved := e.savedSteamIDs(platform)
+	name = SanitizeName(strings.TrimSpace(name))
+	cur, why := steamCurrent(p, hint, saved)
+	steamLog("save: current=%q (%s) saved=%d users=%d", cur.Account, why, len(saved), len(users))
+	var target []steamUser
+	switch {
+	case cur.ID != "":
+		if saved[cur.ID] {
+			return coded("exists", p.Name, e.steamDuplicate(platform, cur.ID))
+		}
+		target = []steamUser{cur}
+	default:
+		for _, u := range users {
+			if !saved[u.ID] {
+				target = append(target, u)
+			}
+		}
+	}
+	if len(target) == 0 {
+		return coded("nosteam", p.Name, why)
+	}
+	ig := e.steamIgnored(platform)
+	for _, u := range target {
+		n := name
+		if n == "" || len(target) > 1 {
+			n = u.Persona
+			if n == "" {
+				n = u.Account
+			}
+			n = SanitizeName(n)
+		}
+		if err := e.importSteam(platform, u, n); err != nil {
+			return err
+		}
+		delete(ig, u.ID)
+	}
+	e.steamSetIgnored(platform, ig)
+	// pick up the other remembered accounts too (respecting the removed list)
+	_, _ = e.syncSteamLocked(platform, "")
+	return nil
+}
