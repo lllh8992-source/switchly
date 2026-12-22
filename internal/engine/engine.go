@@ -144,22 +144,32 @@ func (e *Engine) SaveCurrent(platform, name string) error {
 	var hint steamHint
 	closed := false
 	if p.isSteam() {
-		// read who is signed in while Steam still runs, then let it quit
-		// cleanly so loginusers.vdf is complete
+		// Let Steam quit cleanly so its list of accounts is complete, then add
+		// every account in it that Switchly does not have yet.
 		hint = readSteamHint()
 		steamLog("save: hint active=%q auto=%q", hint.ID, hint.Auto)
 		if err := steamShutdown(p, false); err != nil {
 			steamLog("save: Steam did not close cleanly: %v", err)
 			return err
 		}
-		closed = true
+		added, err := e.syncSteamLocked(platform, name)
+		_ = launch(p)
+		if err != nil {
+			return err
+		}
+		if len(added) == 0 {
+			_, why := steamCurrent(p, hint, e.savedSteamIDs(platform))
+			steamLog("save: nothing new: %s", why)
+			return coded("nosteam", p.Name, why)
+		}
+		return nil
 	} else if p.ExitBeforeSave {
 		if err := closePlatform(p); err != nil {
 			return err
 		}
 		closed = true
 	}
-	_, serr := e.saveLocked(p, platform, name, hint)
+	_, serr := e.saveLocked(p, platform, name)
 	if closed {
 		_ = launch(p) // we closed it to copy the files: open it again
 	}
@@ -232,7 +242,7 @@ func (e *Engine) signOutLocked(p Platform) error {
 
 // saveLocked copies the live login into a new store entry. Caller holds e.mu
 // and has already closed the platform when that is needed.
-func (e *Engine) saveLocked(p Platform, platform, name string, hint steamHint) (string, error) {
+func (e *Engine) saveLocked(p Platform, platform, name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || SanitizeName(name) == "" {
 		return "", coded("name", "", "")
@@ -247,37 +257,19 @@ func (e *Engine) saveLocked(p Platform, platform, name string, hint steamHint) (
 	}
 	files := filepath.Join(dst, "files")
 	found := 0
-	if p.isSteam() {
-		u, why := steamCurrent(p, hint, e.savedSteamIDs(platform))
-		steamLog("save: picked id=%q account=%q why=%q", u.ID, u.Account, why)
-		if u.ID == "" {
-			os.RemoveAll(dst)
-			return "", coded("nosteam", p.Name, why)
+	for src, rel := range p.LoginFiles {
+		if strings.Contains(src, "REG:") {
+			continue // registry values are not handled yet
 		}
-		if old := e.steamDuplicate(platform, u.ID); old != "" {
-			os.RemoveAll(dst)
-			return "", coded("exists", p.Name, old)
-		}
-		if err := writeSteamRecord(files, steamRecord{SteamID: u.ID, Account: u.Account}); err != nil {
+		n, err := copyAny(p.X(src), files, rel, true)
+		if err != nil {
+			if isShared(p.X(src)) {
+				continue // machine-wide folder we may not read: not part of the login
+			}
 			os.RemoveAll(dst)
 			return "", err
 		}
-		found = 1
-	} else {
-		for src, rel := range p.LoginFiles {
-			if strings.Contains(src, "REG:") {
-				continue // registry values are not handled yet
-			}
-			n, err := copyAny(p.X(src), files, rel, true)
-			if err != nil {
-				if isShared(p.X(src)) {
-					continue // machine-wide folder we may not read: not part of the login
-				}
-				os.RemoveAll(dst)
-				return "", err
-			}
-			found += n
-		}
+		found += n
 	}
 	// Some platforms list optional files, so a save only fails when literally
 	// nothing was found.
@@ -395,6 +387,11 @@ func (e *Engine) Delete(platform, id string) error {
 	}
 	if e.readCurrent(platform) == id {
 		e.writeCurrent(platform, "")
+	}
+	if r, ok := readSteamRecord(filepath.Join(e.dir(platform), id, "files")); ok {
+		ig := e.steamIgnored(platform) // do not auto-add it again
+		ig[r.SteamID] = true
+		e.steamSetIgnored(platform, ig)
 	}
 	return os.RemoveAll(filepath.Join(e.dir(platform), id))
 }

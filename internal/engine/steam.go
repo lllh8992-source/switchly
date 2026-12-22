@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 )
@@ -20,6 +21,8 @@ const steamPlatform = "Steam"
 type steamUser struct {
 	ID, Account string
 	Recent      bool
+	Persona     string
+	Remembered  bool
 }
 
 type steamRecord struct {
@@ -53,6 +56,10 @@ func parseLoginUsers(text string) []steamUser {
 				out[cur].Account = m[4]
 			case "mostrecent":
 				out[cur].Recent = m[4] == "1"
+			case "personaname":
+				out[cur].Persona = m[4]
+			case "rememberpassword":
+				out[cur].Remembered = m[4] == "1"
 			}
 		}
 	}
@@ -113,18 +120,70 @@ func (p Platform) steamVDFCandidates() []string {
 	return out
 }
 
-// steamVDF returns the first loginusers.vdf that exists (or the first guess).
-func (p Platform) steamVDF() string {
-	c := p.steamVDFCandidates()
-	for _, x := range c {
-		if _, err := os.Stat(x); err == nil {
-			return x
+// steamVDFs lists every loginusers.vdf that exists, newest first.
+func (p Platform) steamVDFs() []string {
+	type f struct {
+		path string
+		mod  time.Time
+	}
+	var found []f
+	seen := map[string]bool{}
+	for _, x := range p.steamVDFCandidates() {
+		k := strings.ToLower(filepath.Clean(x))
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		if st, err := os.Stat(x); err == nil {
+			found = append(found, f{x, st.ModTime()})
 		}
 	}
-	if len(c) > 0 {
+	sort.SliceStable(found, func(i, j int) bool { return found[i].mod.After(found[j].mod) })
+	out := make([]string, len(found))
+	for i, x := range found {
+		out[i] = x.path
+	}
+	return out
+}
+
+// steamVDF returns the loginusers.vdf Steam wrote last (or the first guess).
+func (p Platform) steamVDF() string {
+	if v := p.steamVDFs(); len(v) > 0 {
+		return v[0]
+	}
+	if c := p.steamVDFCandidates(); len(c) > 0 {
 		return c[0]
 	}
 	return ""
+}
+
+// steamUsers reads the accounts from every loginusers.vdf found, like TcNo does:
+// each account Steam remembers (the "Who's playing?" list). Returns a note on
+// what was read, for error messages.
+func steamUsers(p Platform) ([]steamUser, string) {
+	var out []steamUser
+	seen := map[string]bool{}
+	var notes []string
+	for _, path := range p.steamVDFs() {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		n := 0
+		for _, u := range parseLoginUsers(string(b)) {
+			if u.Account == "" || !steamSafe.MatchString(u.Account) || seen[u.ID] {
+				continue
+			}
+			seen[u.ID] = true
+			out = append(out, u)
+			n++
+		}
+		notes = append(notes, fmt.Sprintf("%s (%d)", path, n))
+	}
+	if len(notes) == 0 {
+		return nil, "no loginusers.vdf found, looked in: " + strings.Join(p.steamVDFCandidates(), "; ")
+	}
+	return out, strings.Join(notes, "; ")
 }
 
 // steamHint is what the registry says about the signed-in account. It must be
@@ -138,19 +197,9 @@ func readSteamHint() steamHint {
 // steamCurrent finds the account Steam is signed in with. The second result is
 // a short note on why it could not, for the error message.
 func steamCurrent(p Platform, h steamHint, saved map[string]bool) (steamUser, string) {
-	path := p.steamVDF()
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return steamUser{}, "no loginusers.vdf at " + path
-	}
-	var valid []steamUser
-	for _, u := range parseLoginUsers(string(b)) {
-		if u.Account != "" && steamSafe.MatchString(u.Account) {
-			valid = append(valid, u)
-		}
-	}
+	valid, note := steamUsers(p)
 	if len(valid) == 0 {
-		return steamUser{}, "no accounts in " + path
+		return steamUser{}, note
 	}
 	for _, u := range valid { // 1. the account Steam itself reports as active
 		if h.ID != "" && u.ID == h.ID {
@@ -181,8 +230,8 @@ func steamCurrent(p Platform, h steamHint, saved map[string]bool) (steamUser, st
 	for _, u := range valid {
 		names = append(names, u.Account)
 	}
-	return steamUser{}, fmt.Sprintf("Steam did not say who is signed in; active=%q auto-login=%q accounts in file: %s",
-		h.ID, h.Auto, strings.Join(names, ", "))
+	return steamUser{}, fmt.Sprintf("active=%q auto-login=%q accounts: %s; files: %s",
+		h.ID, h.Auto, strings.Join(names, ", "), note)
 }
 
 func writeSteamRecord(dir string, r steamRecord) error {
@@ -238,4 +287,86 @@ func steamLog(format string, args ...any) {
 	}
 	defer f.Close()
 	fmt.Fprintf(f, time.Now().Format("2006-01-02 15:04:05 ")+format+"\n", args...)
+}
+
+func (e *Engine) steamIgnorePath(platform string) string {
+	return filepath.Join(e.dir(platform), "ignored.json")
+}
+
+func (e *Engine) steamIgnored(platform string) map[string]bool {
+	out := map[string]bool{}
+	var ids []string
+	if b, err := os.ReadFile(e.steamIgnorePath(platform)); err == nil && json.Unmarshal(b, &ids) == nil {
+		for _, id := range ids {
+			out[id] = true
+		}
+	}
+	return out
+}
+
+func (e *Engine) steamSetIgnored(platform string, set map[string]bool) {
+	ids := make([]string, 0, len(set))
+	for id := range set {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	b, _ := json.Marshal(ids)
+	_ = os.MkdirAll(e.dir(platform), 0o700)
+	_ = os.WriteFile(e.steamIgnorePath(platform), b, 0o600)
+}
+
+// importSteam stores one Steam account (just a name and an id, no secrets).
+func (e *Engine) importSteam(platform string, u steamUser, name string) error {
+	id := newID()
+	dst := filepath.Join(e.dir(platform), id)
+	if err := writeSteamRecord(filepath.Join(dst, "files"), steamRecord{SteamID: u.ID, Account: u.Account}); err != nil {
+		os.RemoveAll(dst)
+		return err
+	}
+	m, _ := json.MarshalIndent(meta{Name: name, Saved: time.Now().Format(time.RFC3339)}, "", " ")
+	if err := os.WriteFile(filepath.Join(dst, "meta.json"), m, 0o600); err != nil {
+		os.RemoveAll(dst)
+		return err
+	}
+	return nil
+}
+
+// SyncSteam adds every account in Steam's own "Who's playing?" list that
+// Switchly does not know yet, the way TcNo finds them. It returns the accounts
+// it added. Accounts the user removed in Switchly are not added again.
+func (e *Engine) SyncSteam(platform string, nameForNew string) ([]steamUser, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.syncSteamLocked(platform, nameForNew)
+}
+
+func (e *Engine) syncSteamLocked(platform, nameForNew string) ([]steamUser, error) {
+	p, err := e.platform(platform)
+	if err != nil || !p.isSteam() {
+		return nil, err
+	}
+	users, _ := steamUsers(p)
+	saved := e.savedSteamIDs(platform)
+	ignored := e.steamIgnored(platform)
+	var fresh []steamUser
+	for _, u := range users {
+		if !saved[u.ID] && !ignored[u.ID] {
+			fresh = append(fresh, u)
+		}
+	}
+	var added []steamUser
+	for _, u := range fresh {
+		name := u.Persona
+		if name == "" {
+			name = u.Account
+		}
+		if len(fresh) == 1 && strings.TrimSpace(nameForNew) != "" {
+			name = strings.TrimSpace(nameForNew)
+		}
+		if err := e.importSteam(platform, u, SanitizeName(name)); err != nil {
+			return added, err
+		}
+		added = append(added, u)
+	}
+	return added, nil
 }

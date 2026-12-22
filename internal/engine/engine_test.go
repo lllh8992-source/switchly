@@ -217,3 +217,31 @@ func TestRestoreFolderEntryNotNested(t *testing.T) {
 		t.Fatal("folder was nested")
 	}
 }
+
+func TestSteamAutoImportAndIgnore(t *testing.T) {
+	tmp := t.TempDir()
+	cfg := filepath.Join(tmp, "Steam", "config")
+	os.MkdirAll(cfg, 0o755)
+	os.WriteFile(filepath.Join(tmp, "Steam", "steam.exe"), []byte("x"), 0o755)
+	vdf := strings.ReplaceAll(sampleVDF, "\"AccountName\"\t\t\"bob\"", "\"AccountName\"\t\t\"bob\"\r\n\t\t\"PersonaName\"\t\t\"Bobby\"")
+	os.WriteFile(filepath.Join(cfg, "loginusers.vdf"), []byte(vdf), 0o644)
+	e := &Engine{store: filepath.Join(tmp, "s"), cat: map[string]Platform{"Steam": {
+		Name: "Steam", ExeLocationDefault: StringList{filepath.Join(tmp, "Steam", "steam.exe")}}}}
+	added, err := e.SyncSteam("Steam", "")
+	if err != nil || len(added) != 2 {
+		t.Fatalf("added=%v err=%v", added, err)
+	}
+	list, _ := e.List("Steam")
+	if len(list) != 2 || list[0].Name != "alice" || list[1].Name != "Bobby" {
+		t.Fatalf("list: %+v", list)
+	}
+	if again, _ := e.SyncSteam("Steam", ""); len(again) != 0 {
+		t.Fatal("imported twice")
+	}
+	if err := e.Delete("Steam", list[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := e.SyncSteam("Steam", ""); len(again) != 0 {
+		t.Fatal("removed account came back")
+	}
+}

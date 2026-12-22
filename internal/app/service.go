@@ -23,6 +23,7 @@ func (s *Service) SetPlatformEnabled(platform string, enabled bool) string {
 }
 
 func (s *Service) ListAccounts(platform string) ([]engine.Account, error) {
+	_, _ = s.eng.SyncSteam(platform, "") // Steam: pick up the accounts Steam already remembers
 	return s.eng.List(platform)
 }
 
