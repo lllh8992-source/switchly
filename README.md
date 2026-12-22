@@ -20,6 +20,10 @@ Switch between accounts on Windows in seconds — **no passwords saved**. Switch
 - **Languages:** العربية · English · Français (open **⚙ Settings**).
 - **Automatic updates:** Switchly checks GitHub when it starts. If a newer release exists it downloads it by itself and offers a one-click restart. You can also use **⚙ Settings → Check for updates**.
 
+## Free and Pro
+
+Switchly is free with up to **5 accounts** and one home screen. **Switchly Pro** removes the limit and unlocks all home screens, backgrounds and a richer animated look. A Pro key works on **one PC only**: open **⚙ Settings → Plan → Enter key**, send your *machine code* to the seller, and paste the key you get back.
+
 ## Download
 
 1. Open the **[latest release](../../releases/latest)**.
@@ -51,3 +55,7 @@ go build -ldflags "-s -w -H windowsgui" -o Switchly.exe .
 ```
 
 The version number comes from `internal/app/VERSION`. Tag builds (`v1.0.7`) write it automatically.
+
+## License keys (for the owner)
+
+The app contains only a **public** key, so keys cannot be forged from the source. The private **admin key** is never stored in this repository. Enter it once under **⚙ Settings → Plan → Enter key** to open the **Admin panel**, paste a buyer's machine code and press **Generate key**.

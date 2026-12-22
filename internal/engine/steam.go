@@ -325,6 +325,9 @@ func (e *Engine) steamSetIgnored(platform string, set map[string]bool) {
 
 // importSteam stores one Steam account (just a name and an id, no secrets).
 func (e *Engine) importSteam(platform string, u steamUser, name string) error {
+	if err := e.full(); err != nil {
+		return err
+	}
 	id := newID()
 	dst := filepath.Join(e.dir(platform), id)
 	if err := writeSteamRecord(filepath.Join(dst, "files"), steamRecord{SteamID: u.ID, Account: u.Account}); err != nil {
@@ -375,6 +378,10 @@ func (e *Engine) syncSteamLocked(platform, nameForNew string) ([]steamUser, erro
 			name = strings.TrimSpace(nameForNew)
 		}
 		if err := e.importSteam(platform, u, SanitizeName(name)); err != nil {
+			if strings.HasPrefix(err.Error(), "limit|") {
+				steamLog("sync: stopped, free account limit reached")
+				return added, nil
+			}
 			return added, err
 		}
 		added = append(added, u)

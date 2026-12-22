@@ -2,7 +2,8 @@ import { THEMES } from './themes.js';
 import { API } from './bridge.js';
 import LOGOS from './logos.js';
 import { initBackgrounds, applyBg } from './backgrounds.js';
-import { drawHome, LAYOUTS, currentLayout, setLayout } from './home.js';
+import { drawHome, LAYOUTS, chosenLayout, setLayout, qsConfig, setQsConfig, noteUsed, accKey } from './home.js';
+import { lic, isPro, refreshLicense, initLicense, openLicense, paintPlan } from './license.js';
 import { t, accCount, friendly, applyStatic, setLang, getLang, LANGS } from './i18n.js';
 
 const $=s=>document.querySelector(s);
@@ -47,6 +48,7 @@ async function loadHome(){
     try{ state.home[p.name]=await API.ListAccounts(p.name)||[]; }catch(e){ state.home[p.name]=state.home[p.name]||[]; }
   }));
   if(!state.cur) buildTiles(false);
+  refreshLicense();
 }
 
 async function homeSwitch(platform,a){
@@ -57,7 +59,7 @@ async function homeSwitch(platform,a){
   let err=''; try{ err=await API.Switch(platform,a.id);}catch(e){err=String(e);}
   await new Promise(r=>setTimeout(r,Math.max(0,700-(Date.now()-t0))));
   $('#sw').classList.remove('on'); applyTheme(null);
-  if(err) toast(t('failed',{msg:friendly(err)}),9000); else toast(t('t_switched',{name:a.name}));
+  if(err){ limitCheck(err); toast(t('failed',{msg:friendly(err)}),9000); } else { noteUsed(platform,a.id); toast(t('t_switched',{name:a.name})); }
   await loadHome();
 }
 
@@ -171,7 +173,7 @@ async function doSwitch(a){
   let err=''; try{ err=await API.Switch(state.cur,a.id);}catch(e){err=String(e);}
   const rest=Math.max(0,700-(Date.now()-t0)); await new Promise(r=>setTimeout(r,rest));
   $('#sw').classList.remove('on'); state.keep=idx;
-  if(err) toast(t('failed',{msg:friendly(err)})); else toast(t('t_switched',{name:a.name}));
+  if(err) toast(t('failed',{msg:friendly(err)})); else { noteUsed(state.cur,a.id); toast(t('t_switched',{name:a.name})); }
   await load();
 }
 
@@ -189,7 +191,7 @@ async function beginAdd(){
   let err=''; try{ err=await API.BeginAdd(state.cur);}catch(e){err=String(e);}
   await new Promise(r=>setTimeout(r,Math.max(0,700-(Date.now()-t0))));
   $('#sw').classList.remove('on');
-  if(err){ toast(t('failed',{msg:friendly(err)}),9000); return; }
+  if(err){ limitCheck(err); toast(t('failed',{msg:friendly(err)}),9000); return; }
   state.adding=state.cur; info();
 }
 
@@ -201,9 +203,9 @@ function ask(){
   const go=async()=>{
     const v=i.value.trim(); if(!v){i.focus();return;} close();
     let err=''; try{ err=await API.SaveCurrent(state.cur,v);}catch(e){err=String(e);}
-    if(err) toast(t('failed',{msg:friendly(err)}),9000);
+    if(err){ limitCheck(err); toast(t('failed',{msg:friendly(err)}),9000); }
     else{ state.adding=null; toast(t('t_saved',{name:v})); }
-    await load();
+    await load(); refreshLicense();
   };
   $('#mo').onclick=go; i.onkeydown=e=>{ if(e.key==='Enter')go(); if(e.key==='Escape')close(); };
 }
@@ -249,14 +251,50 @@ const LAYICON={
 function fillLayouts(){
   const g=$('#laygrid'); g.innerHTML='';
   LAYOUTS.forEach(k=>{
-    const c=document.createElement('button'); c.className='layc'+(k===currentLayout()?' on':'');
+    const c=document.createElement('button'); c.className='layc'+(k===chosenLayout()?' on':'');
     c.innerHTML=LAYICON[k]+t('lay_n_'+k);
     c.onclick=()=>{ setLayout(k); fillLayouts(); buildTiles(); };
     g.appendChild(c);
   });
 }
+const limitCheck=err=>{ if(String(err).startsWith('limit|')) setTimeout(openLicense,600); };
+
+// ---- quick switch settings ----
+function fillQs(){
+  const cfg=qsConfig(), box=$('#qsmode'); box.innerHTML='';
+  [['recent','qs_recent'],['pick','qs_pick']].forEach(([m,k])=>{
+    const c=document.createElement('button'); c.className='chip'+(cfg.mode===m?' on':''); c.textContent=t(k);
+    c.onclick=()=>{ setQsConfig({...cfg,mode:m}); fillQs(); buildTiles(false); }; box.appendChild(c);
+  });
+  $('#qspick').style.display=cfg.mode==='pick'?'':'none';
+}
+function openQsPick(){
+  const list=$('#qlist'); list.innerHTML='';
+  const cfg=qsConfig(); let any=false;
+  state.platforms.filter(p=>p.enabled!==false).forEach(p=>{
+    const accs=state.home[p.name]||[]; if(!accs.length) return; any=true;
+    const g=document.createElement('div'); g.className='qpg'; g.innerHTML='<h4>'+esc(p.name)+'</h4>';
+    const row=document.createElement('div'); row.className='chs';
+    accs.forEach(a=>{
+      const k=accKey(p.name,a.id), c=document.createElement('span'); c.className='ch'+(cfg.pins.includes(k)?' on':'');
+      c.innerHTML='<i class="av">'+esc((a.name[0]||'?').toUpperCase())+'</i><em>'+esc(a.name)+'</em>';
+      c.onclick=()=>{ const cur=qsConfig(); const on=cur.pins.includes(k);
+        setQsConfig({...cur,pins:on?cur.pins.filter(x=>x!==k):[...cur.pins,k]}); c.classList.toggle('on',!on); buildTiles(false); };
+      row.appendChild(c);
+    });
+    g.appendChild(row); list.appendChild(g);
+  });
+  if(!any) list.innerHTML='<p class="about">'+esc(t('qs_none'))+'</p>';
+  $('#qmodal').classList.add('on');
+}
+$('#qspick').onclick=openQsPick;
+$('#qclose').onclick=()=>$('#qmodal').classList.remove('on');
+$('#qmodal').addEventListener('pointerdown',e=>{ if(e.target.id==='qmodal') $('#qmodal').classList.remove('on'); });
+$('#supgrade').onclick=openLicense;
+['#lockLay','#lockBg'].forEach(id=>$(id).addEventListener('click',e=>{ if($(id).classList.contains('locked')){ e.stopPropagation(); openLicense(); } }));
+
 function fillSettings(){
-  fillLayouts();
+  fillLayouts(); fillQs(); paintPlan();
   const box=$('#langs'); box.innerHTML='';
   Object.entries(LANGS).forEach(([k,name])=>{
     const c=document.createElement('button'); c.className='chip'+(k===getLang()?' on':'');
@@ -266,7 +304,7 @@ function fillSettings(){
   });
 }
 function refreshLang(){
-  applyStatic(); buildTiles();
+  applyStatic(); buildTiles(); fillSettings(); refreshLicense();
   if(state.cur){ render(); }
   if($('#pmodal').classList.contains('on')) fillManage();
 }
@@ -357,7 +395,10 @@ document.addEventListener('keydown',e=>{
   const first=['Steam','Riot Games','Discord','WhatsApp (Microsoft Store)','Epic Games','BattleNet','Roblox','EA Desktop'];
   state.platforms.sort((a,b)=>{const x=first.indexOf(a.name),y=first.indexOf(b.name);
     return (x<0?99:x)-(y<0?99:y)||a.name.localeCompare(b.name);});
-  applyStatic(); applyTheme(null); await loadHome(); buildTiles(); initBackgrounds(toast);
+  applyStatic(); applyTheme(null); await refreshLicense(); await loadHome(); buildTiles(); initBackgrounds(toast);
+  initLicense(unlocked=>{ applyBg(); buildTiles(false); fillSettings(); refreshLicense().then(()=>fillSettings()); });
+  paintPlan();
+  const sp=$('#sparks'); for(let i=0;i<26;i++){ const d=document.createElement('i'); d.style.cssText='left:'+(Math.random()*100)+'%;animation-duration:'+(9+Math.random()*10)+'s;animation-delay:'+(-Math.random()*14)+'s;transform:scale('+(.6+Math.random()*1.2)+')'; sp.appendChild(d); }
   try{ const v=await API.JustUpdated(); if(v) toast(t('upd_done',{v}),9000); }catch(e){}
   setTimeout(autoUpdate,2500);
 })();

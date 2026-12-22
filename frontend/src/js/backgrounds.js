@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { isPro } from './license.js';
 
 // Backgrounds the user can pick in Settings. The choice (and the user's own
 // picture) is kept in localStorage on this PC only.
@@ -9,7 +10,8 @@ const get=k=>{ try{ return localStorage.getItem(k); }catch(e){ return null; } };
 const set=(k,v)=>{ try{ if(v==null) localStorage.removeItem(k); else localStorage.setItem(k,v); return true; }catch(e){ return false; } };
 
 export function currentBg(){
-  const b=get(KEY)||'default';
+  if(!isPro()) return 'default'; // backgrounds are a Pro feature
+  const b=get(KEY)||'aurora';
   return BGS.includes(b) && (b!=='custom' || get(IMG)) ? b : 'default';
 }
 

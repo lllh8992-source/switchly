@@ -289,3 +289,21 @@ func TestSteamStaleIgnoreListIsResetOnce(t *testing.T) {
 		t.Fatalf("stale ignore list still hides accounts: %v", added)
 	}
 }
+
+func TestFreeLimitStopsSteamImport(t *testing.T) {
+	tmp := t.TempDir()
+	cfg := filepath.Join(tmp, "Steam", "config")
+	os.MkdirAll(cfg, 0o755)
+	os.WriteFile(filepath.Join(tmp, "Steam", "steam.exe"), []byte("x"), 0o755)
+	os.WriteFile(filepath.Join(cfg, "loginusers.vdf"), []byte(sampleVDF), 0o644)
+	e := &Engine{store: filepath.Join(tmp, "s"), cat: map[string]Platform{"Steam": {
+		Name: "Steam", ExeLocationDefault: StringList{filepath.Join(tmp, "Steam", "steam.exe")}}}}
+	e.Limit = func() int { return 1 }
+	added, err := e.SyncSteam("Steam", "")
+	if err != nil || len(added) != 1 || e.Total() != 1 {
+		t.Fatalf("added=%d total=%d err=%v", len(added), e.Total(), err)
+	}
+	if err := e.BeginAdd("Steam"); err == nil || !strings.HasPrefix(err.Error(), "limit|") {
+		t.Fatalf("BeginAdd should refuse at the limit, got %v", err)
+	}
+}

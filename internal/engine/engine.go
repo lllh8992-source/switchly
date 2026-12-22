@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -37,6 +38,31 @@ type Engine struct {
 	smu          sync.RWMutex    // guards the platform on/off choices below
 	settingsPath string          // empty in tests: nothing is written
 	enabled      map[string]bool // the user's choices; missing = catalogue default
+
+	// Limit returns how many accounts may be saved in total (0 = unlimited).
+	Limit func() int
+}
+
+// Total counts every saved account on every platform.
+func (e *Engine) Total() int {
+	n := 0
+	for name := range e.cat {
+		if l, err := e.List(name); err == nil {
+			n += len(l)
+		}
+	}
+	return n
+}
+
+// full reports the "limit" error once the free account allowance is used up.
+func (e *Engine) full() error {
+	if e.Limit == nil {
+		return nil
+	}
+	if lim := e.Limit(); lim > 0 && e.Total() >= lim {
+		return coded("limit", strconv.Itoa(lim), "")
+	}
+	return nil
 }
 
 // New creates an engine whose data lives under %AppData%\Switchly.
@@ -178,6 +204,9 @@ func (e *Engine) SaveCurrent(platform, name string) error {
 func (e *Engine) BeginAdd(platform string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if err := e.full(); err != nil {
+		return err
+	}
 	p, err := e.platform(platform)
 	if err != nil {
 		return err
@@ -238,6 +267,9 @@ func (e *Engine) signOutLocked(p Platform) error {
 // saveLocked copies the live login into a new store entry. Caller holds e.mu
 // and has already closed the platform when that is needed.
 func (e *Engine) saveLocked(p Platform, platform, name string) (string, error) {
+	if err := e.full(); err != nil {
+		return "", err
+	}
 	name = strings.TrimSpace(name)
 	if name == "" || SanitizeName(name) == "" {
 		return "", coded("name", "", "")

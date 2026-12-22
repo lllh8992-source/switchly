@@ -1,12 +1,35 @@
 import { t, accCount } from './i18n.js';
+import { isPro } from './license.js';
 
 // Home-screen layouts. Each one draws the same data (platforms and the accounts
 // saved for them) differently. The choice is kept in localStorage.
 export const LAYOUTS=['quick','orbit','bento','poster','classic'];
 const KEY='switchly-layout';
-export function currentLayout(){
+// the layout the user chose; the free plan always gets Quick switch
+export function chosenLayout(){
   try{ const l=localStorage.getItem(KEY); if(LAYOUTS.includes(l)) return l; }catch(e){}
   return 'quick';
+}
+export function currentLayout(){ return isPro()?chosenLayout():'quick'; }
+
+// ---- quick switch: which accounts appear in the top row ----
+const QSK='switchly-qs', RK='switchly-recent';
+const jget=(k,d)=>{ try{ return JSON.parse(localStorage.getItem(k))??d; }catch(e){ return d; } };
+const jset=(k,v)=>{ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} };
+export const qsConfig=()=>Object.assign({mode:'recent',pins:[]},jget(QSK,{}));
+export const setQsConfig=c=>jset(QSK,c);
+export const accKey=(p,id)=>p+'|'+id;
+export function noteUsed(p,id){ const k=accKey(p,id); jset(RK,[k,...jget(RK,[]).filter(x=>x!==k)].slice(0,20)); }
+function noteSeenCurrent(all){ // accounts that are signed in but never used from Switchly yet
+  const r=jget(RK,[]); let ch=false;
+  all.filter(x=>x.a.current).forEach(x=>{ const k=accKey(x.p.name,x.a.id); if(!r.includes(k)){ r.push(k); ch=true; } });
+  if(ch) jset(RK,r.slice(0,20));
+}
+function qsPick(all){
+  const cfg=qsConfig(), by=new Map(all.map(x=>[accKey(x.p.name,x.a.id),x]));
+  if(cfg.mode==='pick') return cfg.pins.map(k=>by.get(k)).filter(Boolean);
+  noteSeenCurrent(all);
+  return jget(RK,[]).map(k=>by.get(k)).filter(Boolean).slice(0,2);
 }
 export function setLayout(l){ try{ localStorage.setItem(KEY,l); }catch(e){} }
 
@@ -60,11 +83,12 @@ function card(ctx,p,i,cls){
 function quick(ctx){
   const all=[];
   ctx.plats.forEach(p=>A(ctx,p).forEach(a=>all.push({p,a})));
-  if(all.length){
+  const pick=qsPick(all);
+  if(pick.length){
     const q=document.createElement('div'); q.className='qs';
     q.innerHTML='<div class="qh">'+t('lay_quick')+'</div>';
     const row=document.createElement('div'); row.className='qrow';
-    all.forEach(({p,a},i)=>{
+    pick.forEach(({p,a},i)=>{
       const th=ctx.theme(p.name), c=document.createElement('button');
       c.className='qc'+(a.current?' on':''); c.style.cssText='--pa:'+th.accent+';--pc1:'+th.c1+';--pc2:'+th.c2+';--i:'+i;
       c.innerHTML='<i class="av">'+av(a)+'</i><span><b>'+esc(a.name)+'</b><small>'+esc(dn(p.name))+(a.current?' · '+t('active'):'')+'</small></span>';
@@ -88,7 +112,7 @@ function bento(ctx){
 
 // ---- posters: the hovered one grows ----
 function poster(ctx){
-  const r=document.createElement('div'); r.className='prow';
+  const r=document.createElement('div'); r.className='prow'+(ctx.plats.length<=6?' few':'');
   ctx.plats.forEach((p,i)=>{
     const th=ctx.theme(p.name), c=document.createElement('div');
     c.className='pc'; c.tabIndex=0; c.setAttribute('role','button');
@@ -110,17 +134,24 @@ function poster(ctx){
 function orbit(ctx){
   const sky=document.createElement('div'); sky.className='sky';
   sky.innerHTML='<i class="ring r1"></i><i class="ring r2"></i><img class="core" src="/icon.png" alt="">';
-  const n=ctx.plats.length;
+  const n=ctx.plats.length, many=n>8;
+  if(many) sky.classList.add('many');
+  // few platforms: one ring. many: an outer and an inner ring, smaller planets
+  const inner=many?Math.floor(n*0.38):0, outer=n-inner;
+  const sc=n<=7?1:n<=11?.78:.62;
   ctx.plats.forEach((p,i)=>{
-    const th=ctx.theme(p.name), ang=(i/n)*Math.PI*2-Math.PI/2;
-    const x=50+Math.cos(ang)*39, y=50+Math.sin(ang)*35;
+    const th=ctx.theme(p.name), ring=many&&i>=outer?1:0;
+    const k=ring?i-outer:i, cnt=ring?inner:outer;
+    const ang=(k/cnt)*Math.PI*2-Math.PI/2+(ring?Math.PI/cnt:0);
+    const rx=ring?22:40, ry=ring?20:35;
+    const x=50+Math.cos(ang)*rx, y=50+Math.sin(ang)*ry;
     const pl=document.createElement('div'); pl.className='pl'; pl.dataset.p=p.name;
-    pl.style.cssText='left:'+x+'%;top:'+y+'%;--pa:'+th.accent+';--pc1:'+th.c1+';--pc2:'+th.c2+';--pg:'+th.glow+';--i:'+i+';--d:'+(18+i*3)+'s';
+    pl.style.cssText='left:'+x+'%;top:'+y+'%;--pa:'+th.accent+';--pc1:'+th.c1+';--pc2:'+th.c2+';--pg:'+th.glow+';--i:'+i+';--d:'+(18+(i%6)*3)+'s;--sc:'+sc;
     const list=A(ctx,p), cur=list.find(a=>a.current);
-    pl.innerHTML='<div class="moons">'+list.slice(0,6).map((a,k)=>
-      '<button class="mn'+(a.current?' on':'')+'" style="--k:'+(k/Math.min(list.length,6)*360)+'deg" title="'+esc(a.name)+'" data-k="'+k+'"><span>'+av(a)+'</span></button>').join('')+'</div>'+
-      '<button class="ball"><i class="logo-mask" style="--logo:'+ctx.logo(p.name)+'"></i></button>'+
-      '<div class="pl-n">'+esc(dn(p.name))+'</div><div class="pl-s">'+(cur?esc(cur.name)+' · '+t('active'):accCount(list.length))+'</div>';
+    pl.innerHTML='<div class="pi"><div class="moons">'+list.slice(0,5).map((a,j)=>
+      '<button class="mn'+(a.current?' on':'')+'" style="--k:'+(j/Math.min(list.length,5)*360)+'deg" title="'+esc(a.name)+'" data-k="'+j+'"><span>'+av(a)+'</span></button>').join('')+'</div>'+
+      '<button class="ball" title="'+esc(p.name)+'"><i class="logo-mask" style="--logo:'+ctx.logo(p.name)+'"></i></button>'+
+      '<div class="pl-n">'+esc(dn(p.name))+'</div><div class="pl-s">'+(cur?esc(cur.name)+' · '+t('active'):accCount(list.length))+'</div></div>';
     pl.querySelector('.ball').onclick=()=>ctx.open(p.name,pl.querySelector('.ball'));
     pl.querySelectorAll('.mn').forEach(m=>m.onclick=e=>{ e.stopPropagation(); ctx.swap(p.name,list[+m.dataset.k]); });
     sky.appendChild(pl);

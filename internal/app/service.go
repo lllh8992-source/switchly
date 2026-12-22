@@ -8,11 +8,15 @@ import "switchly/internal/engine"
 // Service is registered with Wails; its exported methods become callable from JS.
 type Service struct {
 	eng *engine.Engine
+	lic licState
 }
 
 func NewService(e *engine.Engine) *Service {
 	go cleanupOld()
-	return &Service{eng: e}
+	s := &Service{eng: e}
+	s.loadLicense()
+	e.Limit = s.accountLimit
+	return s
 }
 
 func (s *Service) ListPlatforms() []engine.PlatformInfo { return s.eng.Platforms() }

@@ -29,6 +29,11 @@ function real() {
     DownloadStatus: () => call("DownloadStatus"),
     ApplyUpdate: () => call("ApplyUpdate"),
     Delete: (p, id) => call("Delete", p, id),
+    LicenseStatus: () => call("LicenseStatus"),
+    Activate: (k) => call("Activate", k),
+    Deactivate: () => call("Deactivate"),
+    AdminGenerate: (m) => call("AdminGenerate", m),
+    AdminHistory: () => call("AdminHistory"),
   };
 }
 
@@ -58,6 +63,28 @@ function demo() {
     async ApplyUpdate() { await wait(800); return ""; },
     async Switch(p, id) { await wait(1100); cur[p] = id; return ""; },
     async Delete(p, id) { DB[p] = (DB[p] || []).filter((a) => a.id !== id); save(); return ""; },
+    // demo licensing: type DEMO-PRO or DEMO-ADMIN in the activation box
+    async LicenseStatus() {
+      const tier = localStorage.getItem("demo-tier") || "free";
+      const used = Object.values(DB).reduce((n, l) => n + l.length, 0);
+      return { tier, machine: "A1B2-C3D4-E5F6-0718", limit: tier === "free" ? 5 : 0, used };
+    },
+    async Activate(k) {
+      k = String(k).trim().toUpperCase();
+      if (k === "DEMO-PRO") { localStorage.setItem("demo-tier", "pro"); return ""; }
+      if (k === "DEMO-ADMIN") { localStorage.setItem("demo-tier", "admin"); return ""; }
+      return "badkey||";
+    },
+    async Deactivate() { localStorage.removeItem("demo-tier"); return ""; },
+    async AdminGenerate(m) {
+      if (!/^[0-9A-Fa-f]{4}(-?[0-9A-Fa-f]{4}){3}$/.test(String(m).trim())) return { key: "", error: "badmachine||" };
+      const key = "SW-" + Array.from({ length: 16 }, () => Math.random().toString(36).slice(2, 10).toUpperCase().padEnd(8, "7")).join("-");
+      const h = JSON.parse(localStorage.getItem("demo-issued") || "[]");
+      h.unshift({ machine: m, key, date: new Date().toISOString().slice(0, 16).replace("T", " ") });
+      localStorage.setItem("demo-issued", JSON.stringify(h));
+      return { key, error: "" };
+    },
+    async AdminHistory() { return JSON.parse(localStorage.getItem("demo-issued") || "[]"); },
   };
 }
 
