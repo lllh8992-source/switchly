@@ -15,9 +15,10 @@ Switch between accounts on Windows in seconds — **no passwords saved**. Switch
 - **Platforms:** Steam, Riot Games, Epic Games, EA Desktop, Roblox, WhatsApp, Discord and more. Show only the ones you use from **Manage Platforms**.
 - **Safe local switching:** closes the platform, swaps the session files, and starts it again with the chosen account. Everything stays on your PC.
 - **Looks:** every platform has its own colours and logo, with smooth animations. Choose **Orbs** or **Cards** for your accounts.
+- **Interface:** choose how the home screen looks — *Quick switch*, *Orbit*, *Bento*, *Posters* or *Classic* — in **⚙ Settings → Interface**. Switch accounts straight from the home screen.
 - **Backgrounds:** pick *Default*, *Aurora*, *Space* or *Neon grid*, or add your own picture, from **⚙ Settings → Backgrounds**.
 - **Languages:** العربية · English · Français (open **⚙ Settings**).
-- **Automatic updates:** **⚙ Settings → Check for updates** finds the newest release on GitHub, downloads it with a progress bar and restarts Switchly on the new version.
+- **Automatic updates:** Switchly checks GitHub when it starts. If a newer release exists it downloads it by itself and offers a one-click restart. You can also use **⚙ Settings → Check for updates**.
 
 ## Download
 

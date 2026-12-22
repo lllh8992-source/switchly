@@ -295,6 +295,14 @@ func (e *Engine) steamIgnorePath(platform string) string {
 
 func (e *Engine) steamIgnored(platform string) map[string]bool {
 	out := map[string]bool{}
+	// One-time reset: earlier versions kept accounts removed while testing in
+	// this list forever, which hid accounts Steam still remembers.
+	marker := filepath.Join(e.dir(platform), "ignored.v2")
+	if _, err := os.Stat(marker); err != nil {
+		_ = os.Remove(e.steamIgnorePath(platform))
+		_ = os.MkdirAll(e.dir(platform), 0o700)
+		_ = os.WriteFile(marker, []byte("1"), 0o600)
+	}
 	var ids []string
 	if b, err := os.ReadFile(e.steamIgnorePath(platform)); err == nil && json.Unmarshal(b, &ids) == nil {
 		for _, id := range ids {
@@ -345,9 +353,12 @@ func (e *Engine) syncSteamLocked(platform, nameForNew string) ([]steamUser, erro
 	if err != nil || !p.isSteam() {
 		return nil, err
 	}
-	users, _ := steamUsers(p)
+	users, note := steamUsers(p)
 	saved := e.savedSteamIDs(platform)
 	ignored := e.steamIgnored(platform)
+	if len(users) == 0 || len(users) != len(saved) {
+		steamLog("sync: read %d account(s) from %s; saved=%d ignored=%d", len(users), note, len(saved), len(ignored))
+	}
 	var fresh []steamUser
 	for _, u := range users {
 		if !saved[u.ID] && !ignored[u.ID] {

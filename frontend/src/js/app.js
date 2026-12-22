@@ -2,11 +2,12 @@ import { THEMES } from './themes.js';
 import { API } from './bridge.js';
 import LOGOS from './logos.js';
 import { initBackgrounds, applyBg } from './backgrounds.js';
+import { drawHome, LAYOUTS, currentLayout, setLayout } from './home.js';
 import { t, accCount, friendly, applyStatic, setLang, getLang, LANGS } from './i18n.js';
 
 const $=s=>document.querySelector(s);
 const root=document.documentElement;
-const state={platforms:[],cur:null,accounts:[],q:'',keep:null,adding:null};
+const state={platforms:[],cur:null,accounts:[],q:'',keep:null,adding:null,home:{}};
 
 function theme(n){ return THEMES[n]||{c1:"#0d1220",c2:"#1b2440",accent:"#7c8cff",glow:"#9aa6ff",glyph:(n||"?")[0]}; }
 
@@ -32,21 +33,32 @@ function toast(msg,ms){
 
 const logoUrl=n=>LOGOS[n]?"url('/img/platform/"+LOGOS[n]+".svg')":'none';
 
-function buildTiles(){
-  const box=$('#tiles'); box.innerHTML='';
+function buildTiles(anim){
+  const box=$('#tiles');
   const q=$('#pq').value.trim().toLowerCase();
-  let i=0;
   const vis=state.platforms.filter(p=>p.enabled!==false && p.name.toLowerCase().includes(q));
-  if(!vis.length) box.innerHTML='<div class="none">'+(q?t('plat_nomatch',{q:esc(q)}):t('plat_none'))+'</div>';
-  vis.forEach(p=>{
-    const th=theme(p.name), b=document.createElement('button');
-    b.className='tile'; b.dataset.p=p.name; b.style.setProperty('--i',i++); b.style.setProperty('--pa',th.accent);
-    b.innerHTML='<i class="logo-mask" style="--logo:'+logoUrl(p.name)+'"></i>'+
-      '<span class="tname'+(p.name.length>14?' long':'')+'">'+esc(p.name)+'</span>'+
-      (p.installed?'<i class="dotbadge" title="'+t('installed')+'"></i>':'');
-    b.onclick=()=>choose(p.name,b);
-    box.appendChild(b);
-  });
+  if(!vis.length){ box.className=''; box.innerHTML='<div class="none">'+(q?t('plat_nomatch',{q:esc(q)}):t('plat_none'))+'</div>'; return; }
+  drawHome({box,plats:vis,accs:state.home,theme,logo:logoUrl,open:choose,swap:homeSwitch,anim:anim!==false});
+}
+
+// accounts of every platform, for the home screen (quick switching)
+async function loadHome(){
+  await Promise.all(state.platforms.filter(p=>p.enabled!==false).map(async p=>{
+    try{ state.home[p.name]=await API.ListAccounts(p.name)||[]; }catch(e){ state.home[p.name]=state.home[p.name]||[]; }
+  }));
+  if(!state.cur) buildTiles(false);
+}
+
+async function homeSwitch(platform,a){
+  if(a.current){ toast(t('signed_in')); return; }
+  $('#swtxt').textContent=t('switching',{name:a.name}); $('#swl').textContent=(a.name[0]||'?').toUpperCase();
+  applyTheme(platform); $('#sw').classList.add('on');
+  const t0=Date.now();
+  let err=''; try{ err=await API.Switch(platform,a.id);}catch(e){err=String(e);}
+  await new Promise(r=>setTimeout(r,Math.max(0,700-(Date.now()-t0))));
+  $('#sw').classList.remove('on'); applyTheme(null);
+  if(err) toast(t('failed',{msg:friendly(err)}),9000); else toast(t('t_switched',{name:a.name}));
+  await loadHome();
 }
 
 function show(id){
@@ -55,7 +67,7 @@ function show(id){
 
 function goHome(){
   applyTheme(null);               // back to the neutral colours
-  state.cur=null; show('home');
+  state.cur=null; show('home'); buildTiles(false); loadHome();
 }
 
 async function choose(name,btn){
@@ -210,7 +222,7 @@ function chip(p,on){
   c.onclick=async()=>{
     let err=''; try{ err=await API.SetPlatformEnabled(p.name,!on);}catch(e){err=String(e);}
     if(err){ toast(t('failed',{msg:friendly(err)})); return; }
-    p.enabled=!on; fillManage(); buildTiles();
+    p.enabled=!on; fillManage(); buildTiles(false); loadHome();
   };
   return c;
 }
@@ -228,7 +240,23 @@ $('#pclose').onclick=closeManage;
 $('#pmodal').addEventListener('pointerdown',e=>{ if(e.target.id==='pmodal') closeManage(); });
 
 // ---- settings: language ----
+const LAYICON={
+ quick:'<svg viewBox="0 0 100 54"><rect x="4" y="4" width="20" height="9" rx="4.5" fill="currentColor"/><rect x="28" y="4" width="20" height="9" rx="4.5" fill="currentColor" opacity=".6"/><rect x="52" y="4" width="20" height="9" rx="4.5" fill="currentColor" opacity=".6"/><rect x="4" y="20" width="29" height="30" rx="5" fill="currentColor" opacity=".35"/><rect x="36" y="20" width="29" height="30" rx="5" fill="currentColor" opacity=".35"/><rect x="68" y="20" width="29" height="30" rx="5" fill="currentColor" opacity=".35"/></svg>',
+ orbit:'<svg viewBox="0 0 100 54"><ellipse cx="50" cy="27" rx="42" ry="22" fill="none" stroke="currentColor" opacity=".4" stroke-dasharray="3 3"/><circle cx="50" cy="27" r="6" fill="currentColor"/><circle cx="14" cy="22" r="6" fill="currentColor" opacity=".6"/><circle cx="86" cy="22" r="6" fill="currentColor" opacity=".6"/><circle cx="50" cy="49" r="5" fill="currentColor" opacity=".6"/><circle cx="26" cy="9" r="3" fill="currentColor"/><circle cx="72" cy="8" r="3" fill="currentColor"/></svg>',
+ bento:'<svg viewBox="0 0 100 54"><rect x="3" y="3" width="46" height="48" rx="6" fill="currentColor" opacity=".5"/><rect x="53" y="3" width="44" height="22" rx="6" fill="currentColor" opacity=".35"/><rect x="53" y="29" width="44" height="22" rx="6" fill="currentColor" opacity=".35"/></svg>',
+ poster:'<svg viewBox="0 0 100 54"><rect x="3" y="3" width="14" height="48" rx="5" fill="currentColor" opacity=".35"/><rect x="21" y="3" width="34" height="48" rx="5" fill="currentColor" opacity=".6"/><rect x="59" y="3" width="17" height="48" rx="5" fill="currentColor" opacity=".35"/><rect x="80" y="3" width="17" height="48" rx="5" fill="currentColor" opacity=".35"/></svg>',
+ classic:'<svg viewBox="0 0 100 54"><rect x="4" y="5" width="21" height="21" rx="3" fill="currentColor" opacity=".4"/><rect x="29" y="5" width="21" height="21" rx="3" fill="currentColor" opacity=".4"/><rect x="54" y="5" width="21" height="21" rx="3" fill="currentColor" opacity=".4"/><rect x="79" y="5" width="17" height="21" rx="3" fill="currentColor" opacity=".4"/><rect x="4" y="30" width="21" height="21" rx="3" fill="currentColor" opacity=".4"/><rect x="29" y="30" width="21" height="21" rx="3" fill="currentColor" opacity=".4"/></svg>'};
+function fillLayouts(){
+  const g=$('#laygrid'); g.innerHTML='';
+  LAYOUTS.forEach(k=>{
+    const c=document.createElement('button'); c.className='layc'+(k===currentLayout()?' on':'');
+    c.innerHTML=LAYICON[k]+t('lay_n_'+k);
+    c.onclick=()=>{ setLayout(k); fillLayouts(); buildTiles(); };
+    g.appendChild(c);
+  });
+}
 function fillSettings(){
+  fillLayouts();
   const box=$('#langs'); box.innerHTML='';
   Object.entries(LANGS).forEach(([k,name])=>{
     const c=document.createElement('button'); c.className='chip'+(k===getLang()?' on':'');
@@ -274,6 +302,29 @@ $('#updnow').onclick=async()=>{
     if(err) $('#updmsg').textContent=fe(err);
   }
 };
+// Automatic update: look for a newer release on GitHub, download it right away,
+// then offer a one-click restart. Nothing is replaced until the user agrees.
+async function autoUpdate(){
+  let r; try{ r=await API.CheckUpdate(); }catch(e){ return; }
+  if(!r||r.error||!r.available) return;
+  const bar=$('#updbar'); bar.className='on';
+  bar.innerHTML='<b>'+esc(t('upd_auto',{v:r.latest}))+'</b><div class="bar2"><i id="abar"></i></div><span id="atxt"></span>';
+  let err=''; try{ err=await API.StartDownload(); }catch(e){ err=String(e); }
+  if(err){ bar.className=''; return; }
+  const iv=setInterval(async()=>{
+    let d; try{ d=await API.DownloadStatus(); }catch(e){ return; }
+    if(d.error){ clearInterval(iv); bar.className=''; return; }
+    const pct=d.total>0?Math.min(100,d.downloaded*100/d.total):0;
+    if($('#abar')){ $('#abar').style.width=pct+'%'; $('#atxt').textContent=t('upd_progress',{a:mb(d.downloaded),b:mb(d.total)}); }
+    if(d.finished){
+      clearInterval(iv);
+      bar.innerHTML='<b>'+esc(t('upd_bar_ready',{v:r.latest}))+'</b><button class="btn" id="arestart">'+esc(t('upd_restart'))+'</button>';
+      $('#arestart').onclick=async()=>{ bar.innerHTML='<b>'+esc(t('upd_restarting'))+'</b>';
+        let e2=''; try{ e2=await API.ApplyUpdate(); }catch(e){ e2=String(e); }
+        if(e2){ bar.className=''; toast(fe(e2),9000); } };
+    }
+  },300);
+}
 const openSettings=()=>{ showVersion(); $('#updmsg').textContent=''; $('#updnow').style.display='none'; fillSettings(); $('#smodal').classList.add('on'); };
 const closeSettings=()=>$('#smodal').classList.remove('on');
 $('#gear').onclick=openSettings; $('#gear2').onclick=openSettings;
@@ -292,7 +343,7 @@ let dragX=null;
 $('#stagebox').addEventListener('pointerdown',e=>{dragX=e.clientX;});
 window.addEventListener('pointerup',e=>{ if(dragX==null) return; const dx=e.clientX-dragX; dragX=null;
   if(Math.abs(dx)>60) go(idx+(dx<0?1:-1)); });
-$('#pq').oninput=buildTiles;
+$('#pq').oninput=()=>buildTiles(false);
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape' && $('#smodal').classList.contains('on')){ closeSettings(); return; }
   if(e.key==='Escape' && $('#pmodal').classList.contains('on')){ closeManage(); return; }
@@ -306,6 +357,7 @@ document.addEventListener('keydown',e=>{
   const first=['Steam','Riot Games','Discord','WhatsApp (Microsoft Store)','Epic Games','BattleNet','Roblox','EA Desktop'];
   state.platforms.sort((a,b)=>{const x=first.indexOf(a.name),y=first.indexOf(b.name);
     return (x<0?99:x)-(y<0?99:y)||a.name.localeCompare(b.name);});
-  applyStatic(); applyTheme(null); buildTiles(); initBackgrounds(toast);
+  applyStatic(); applyTheme(null); await loadHome(); buildTiles(); initBackgrounds(toast);
   try{ const v=await API.JustUpdated(); if(v) toast(t('upd_done',{v}),9000); }catch(e){}
+  setTimeout(autoUpdate,2500);
 })();

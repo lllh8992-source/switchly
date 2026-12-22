@@ -272,3 +272,20 @@ func TestSteamExplicitSaveIgnoresRemovedList(t *testing.T) {
 		t.Fatal("duplicate save should fail")
 	}
 }
+
+func TestSteamStaleIgnoreListIsResetOnce(t *testing.T) {
+	tmp := t.TempDir()
+	cfg := filepath.Join(tmp, "Steam", "config")
+	os.MkdirAll(cfg, 0o755)
+	os.WriteFile(filepath.Join(tmp, "Steam", "steam.exe"), []byte("x"), 0o755)
+	os.WriteFile(filepath.Join(cfg, "loginusers.vdf"), []byte(sampleVDF), 0o644)
+	e := &Engine{store: filepath.Join(tmp, "s"), cat: map[string]Platform{"Steam": {
+		Name: "Steam", ExeLocationDefault: StringList{filepath.Join(tmp, "Steam", "steam.exe")}}}}
+	// an old ignore list from an earlier version
+	os.MkdirAll(e.dir("Steam"), 0o700)
+	os.WriteFile(e.steamIgnorePath("Steam"), []byte(`["76561198000000001","76561198000000002"]`), 0o600)
+	added, _ := e.SyncSteam("Steam", "")
+	if len(added) != 2 {
+		t.Fatalf("stale ignore list still hides accounts: %v", added)
+	}
+}

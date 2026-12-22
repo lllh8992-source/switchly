@@ -163,12 +163,15 @@ func (s *Service) CheckUpdate() UpdateInfo {
 		info.Error = "network|" + err.Error()
 		return info
 	}
-	best := ""
+	best, newestAny := "", ""
 	for _, r := range list {
 		if r.Draft || r.Prerelease {
 			continue
 		}
 		ver := cleanTag(r.Tag)
+		if ver != "" && (newestAny == "" || newer(ver, newestAny)) {
+			newestAny = ver
+		}
 		url := ""
 		for _, a := range r.Assets {
 			// only ever download from this repository's own release assets
@@ -184,6 +187,11 @@ func (s *Service) CheckUpdate() UpdateInfo {
 		}
 	}
 	if best == "" {
+		if newestAny != "" && newer(newestAny, info.Current) {
+			info.Latest = newestAny
+			info.Error = "noasset|" + newestAny
+			return info
+		}
 		info.Error = "norelease|"
 		return info
 	}

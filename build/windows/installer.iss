@@ -23,10 +23,21 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 LicenseFile=..\..\LICENSE
 DisableProgramGroupPage=yes
+WizardImageFile=wizard.bmp
+WizardSmallImageFile=wizard-small.bmp
+CloseApplications=yes
+RestartApplications=no
+AppPublisherURL=https://github.com/lllh8992-source/switchly
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "french"; MessagesFile: "compiler:Languages\French.isl"
+
+[Messages]
+WelcomeLabel1=Welcome to Switchly
+WelcomeLabel2=Switchly switches between your game and app accounts in one click, without ever saving a password.%n%nIt will be installed on this computer. Click Next to continue.
+FinishedHeadingLabel=Switchly is ready
+FinishedLabel=Switchly has been installed. Open it, add your accounts and switch between them in seconds.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
