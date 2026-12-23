@@ -99,6 +99,7 @@ func writeJSON(path string, v any) error {
 }
 
 func (s *Service) loadLicense() {
+	loadBlockedCache()
 	s.lic.mu.Lock()
 	defer s.lic.mu.Unlock()
 	s.lic.tier, s.lic.owner, s.lic.admin = "free", nil, nil
@@ -190,6 +191,13 @@ func (s *Service) AdminGenerate(machine string) KeyResult {
 	case owner != nil:
 		key, err = license.Generate(owner, machine, now)
 	case admin != nil:
+		if !refreshBlocked() {
+			return KeyResult{Error: "offline||"}
+		}
+		if license.IsBlocked(admin.ID) {
+			s.loadLicense()
+			return KeyResult{Error: "revoked||"}
+		}
 		key, err = license.GenerateAs(admin, machine, now)
 	default:
 		return KeyResult{Error: "badkey||"}
@@ -200,6 +208,9 @@ func (s *Service) AdminGenerate(machine string) KeyResult {
 	list := s.AdminHistory()
 	list = append([]Issued{{Machine: machine, Key: key, Date: now.Format(stamp)}}, list...)
 	_ = writeJSON(issuedPath(), list)
+	if admin != nil {
+		go pushReport(s.AdminExportReport())
+	}
 	return KeyResult{Key: key}
 }
 

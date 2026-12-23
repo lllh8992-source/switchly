@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"sync"
 	"strings"
 	"time"
 )
@@ -23,6 +24,31 @@ const certLen = 4 + 32 + 64 // id | admin public key | owner's signature
 // Revoked lists admin ids whose keys no longer count. It ships with the app, so
 // a revocation takes effect when people update.
 var Revoked = map[uint32]bool{}
+
+// blocked is the live list from the owner's server: those admins can no longer
+// make keys, but the customer keys they already sold keep working.
+var (
+	blockedMu sync.RWMutex
+	blocked   = map[uint32]bool{}
+)
+
+// SetBlocked replaces the live list of blocked admin ids.
+func SetBlocked(ids []uint32) {
+	m := map[uint32]bool{}
+	for _, id := range ids {
+		m[id] = true
+	}
+	blockedMu.Lock()
+	blocked = m
+	blockedMu.Unlock()
+}
+
+// IsBlocked reports whether an admin id is blocked right now.
+func IsBlocked(id uint32) bool {
+	blockedMu.RLock()
+	defer blockedMu.RUnlock()
+	return blocked[id]
+}
 
 var ErrBadAdmin = errors.New("badadmin")
 
@@ -119,7 +145,7 @@ func ParseAdmin(s string) (*Admin, error) {
 	sig := raw[6+nl+ed25519.SeedSize:]
 	priv := ed25519.NewKeyFromSeed(seed)
 	pub := priv.Public().(ed25519.PublicKey)
-	if !ed25519.Verify(publicKey(), certMsg(id, pub), sig) || Revoked[id] {
+	if !ed25519.Verify(publicKey(), certMsg(id, pub), sig) || Revoked[id] || IsBlocked(id) {
 		return nil, ErrBadAdmin
 	}
 	cert := make([]byte, 0, certLen)

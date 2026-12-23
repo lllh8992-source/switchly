@@ -59,3 +59,6 @@ The version number comes from `internal/app/VERSION`. Tag builds (`v1.0.7`) writ
 ## License keys (for the owner)
 
 The app contains only a **public** key, so keys cannot be forged from the source. The private **admin key** is never stored in this repository. Enter it once under **⚙ Settings → Plan → Enter key** to open the **Admin panel**, paste a buyer's machine code and press **Generate key**.
+
+## Control server (optional)
+`server/` holds a free Cloudflare Worker that lets the owner block an admin instantly and see sales live. Setup steps are in `server/README.md`. Put its address in `internal/app/SERVER`; leave the file empty to run fully offline.

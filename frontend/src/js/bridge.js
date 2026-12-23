@@ -38,6 +38,10 @@ function real() {
     OwnerCreateAdmin: (n) => call("OwnerCreateAdmin", n),
     OwnerAdmins: () => call("OwnerAdmins"),
     OwnerRemoveAdmin: (id) => call("OwnerRemoveAdmin", id),
+    ServerOn: () => call("ServerOn"),
+    OwnerBlocked: () => call("OwnerBlocked"),
+    OwnerBlock: (id, b) => call("OwnerBlock", id, b),
+    OwnerSync: () => call("OwnerSync"),
     OwnerImportReport: (t) => call("OwnerImportReport", t),
     Rename: (p, id, n) => call("Rename", p, id, n),
   };
@@ -102,6 +106,10 @@ function demo() {
         sales: [{ machine: "A1B2-C3D4-E5F6-0718", key: "x", date: now }, { machine: "9F8E-7D6C-5B4A-3210", key: "y", date: "2026-12-22 18:02:44" }] });
       localStorage.setItem("demo-admins", JSON.stringify(l)); return { key, error: "" };
     },
+    async ServerOn() { return true; },
+    async OwnerBlocked() { return JSON.parse(localStorage.getItem("demo-blocked") || "[]"); },
+    async OwnerBlock(id, on) { let l = JSON.parse(localStorage.getItem("demo-blocked") || "[]").filter((x) => x !== id); if (on) l.push(id); localStorage.setItem("demo-blocked", JSON.stringify(l)); return ""; },
+    async OwnerSync() { return ""; },
     async OwnerAdmins() { return JSON.parse(localStorage.getItem("demo-admins") || "[]"); },
     async OwnerRemoveAdmin(id) { localStorage.setItem("demo-admins", JSON.stringify(JSON.parse(localStorage.getItem("demo-admins") || "[]").filter((a) => a.id !== id))); return ""; },
     async OwnerImportReport() { return { admin: "", added: 0, error: "badreport||" }; },

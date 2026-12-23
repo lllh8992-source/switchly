@@ -265,6 +265,8 @@ const LAYICON={
  orbit:'<svg viewBox="0 0 100 54"><ellipse cx="50" cy="27" rx="42" ry="22" fill="none" stroke="currentColor" opacity=".4" stroke-dasharray="3 3"/><circle cx="50" cy="27" r="6" fill="currentColor"/><circle cx="14" cy="22" r="6" fill="currentColor" opacity=".6"/><circle cx="86" cy="22" r="6" fill="currentColor" opacity=".6"/><circle cx="50" cy="49" r="5" fill="currentColor" opacity=".6"/><circle cx="26" cy="9" r="3" fill="currentColor"/><circle cx="72" cy="8" r="3" fill="currentColor"/></svg>',
  bento:'<svg viewBox="0 0 100 54"><rect x="3" y="3" width="46" height="48" rx="6" fill="currentColor" opacity=".5"/><rect x="53" y="3" width="44" height="22" rx="6" fill="currentColor" opacity=".35"/><rect x="53" y="29" width="44" height="22" rx="6" fill="currentColor" opacity=".35"/></svg>',
  poster:'<svg viewBox="0 0 100 54"><rect x="3" y="3" width="14" height="48" rx="5" fill="currentColor" opacity=".35"/><rect x="21" y="3" width="34" height="48" rx="5" fill="currentColor" opacity=".6"/><rect x="59" y="3" width="17" height="48" rx="5" fill="currentColor" opacity=".35"/><rect x="80" y="3" width="17" height="48" rx="5" fill="currentColor" opacity=".35"/></svg>',
+ sidebar:'<svg viewBox="0 0 100 54"><rect x="3" y="3" width="14" height="48" rx="6" fill="currentColor" opacity=".55"/><rect x="21" y="3" width="76" height="48" rx="6" fill="currentColor" opacity=".18"/><rect x="27" y="22" width="18" height="20" rx="4" fill="currentColor" opacity=".5"/><rect x="49" y="22" width="18" height="20" rx="4" fill="currentColor" opacity=".5"/><rect x="71" y="22" width="18" height="20" rx="4" fill="currentColor" opacity=".35"/><rect x="27" y="9" width="30" height="6" rx="3" fill="currentColor"/></svg>',
+ halo:'<svg viewBox="0 0 100 54"><circle cx="50" cy="22" r="14" fill="currentColor"/><circle cx="50" cy="22" r="21" fill="none" stroke="currentColor" opacity=".4" stroke-dasharray="3 3"/><circle cx="26" cy="30" r="4" fill="currentColor" opacity=".6"/><circle cx="74" cy="30" r="4" fill="currentColor" opacity=".6"/><circle cx="50" cy="1.5" r="3" fill="currentColor" opacity=".6"/><rect x="26" y="46" width="8" height="6" rx="2" fill="currentColor" opacity=".4"/><rect x="38" y="46" width="8" height="6" rx="2" fill="currentColor" opacity=".7"/><rect x="50" y="46" width="8" height="6" rx="2" fill="currentColor" opacity=".4"/><rect x="62" y="46" width="8" height="6" rx="2" fill="currentColor" opacity=".4"/></svg>',
  classic:'<svg viewBox="0 0 100 54"><rect x="4" y="5" width="21" height="21" rx="3" fill="currentColor" opacity=".4"/><rect x="29" y="5" width="21" height="21" rx="3" fill="currentColor" opacity=".4"/><rect x="54" y="5" width="21" height="21" rx="3" fill="currentColor" opacity=".4"/><rect x="79" y="5" width="17" height="21" rx="3" fill="currentColor" opacity=".4"/><rect x="4" y="30" width="21" height="21" rx="3" fill="currentColor" opacity=".4"/><rect x="29" y="30" width="21" height="21" rx="3" fill="currentColor" opacity=".4"/></svg>'};
 function fillLayouts(){
   const g=$('#laygrid'); g.innerHTML='';
@@ -363,23 +365,31 @@ $('#updnow').onclick=async()=>{
 async function autoUpdate(){
   let r; try{ r=await API.CheckUpdate(); }catch(e){ return; }
   if(!r||r.error||!r.available) return;
-  const bar=$('#updbar'); bar.className='on';
-  bar.innerHTML='<b>'+esc(t('upd_auto',{v:r.latest}))+'</b><div class="bar2"><i id="abar"></i></div><span id="atxt"></span>';
-  let err=''; try{ err=await API.StartDownload(); }catch(e){ err=String(e); }
-  if(err){ bar.className=''; return; }
-  const iv=setInterval(async()=>{
-    let d; try{ d=await API.DownloadStatus(); }catch(e){ return; }
-    if(d.error){ clearInterval(iv); bar.className=''; return; }
-    const pct=d.total>0?Math.min(100,d.downloaded*100/d.total):0;
-    if($('#abar')){ $('#abar').style.width=pct+'%'; $('#atxt').textContent=t('upd_progress',{a:mb(d.downloaded),b:mb(d.total)}); }
-    if(d.finished){
-      clearInterval(iv);
-      bar.innerHTML='<b>'+esc(t('upd_bar_ready',{v:r.latest}))+'</b><button class="btn" id="arestart">'+esc(t('upd_restart'))+'</button>';
-      $('#arestart').onclick=async()=>{ bar.innerHTML='<b>'+esc(t('upd_restarting'))+'</b>';
-        let e2=''; try{ e2=await API.ApplyUpdate(); }catch(e){ e2=String(e); }
-        if(e2){ bar.className=''; toast(fe(e2),9000); } };
-    }
-  },300);
+  const m=$('#umodal'); $('#utext').textContent=t('upd_new_text',{v:r.latest,c:r.current});
+  $('#ubarw').style.display='none'; $('#uprog').textContent='';
+  const go=$('#ugo'), later=$('#ulater'); go.disabled=false; go.textContent=t('upd_now'); later.style.display='';
+  m.classList.add('on');
+  later.onclick=()=>m.classList.remove('on');
+  let started=false;
+  go.onclick=async()=>{
+    if(started) return; started=true; go.disabled=true; later.style.display='none';
+    $('#ubarw').style.display=''; go.textContent=t('upd_auto',{v:r.latest});
+    let err=''; try{ err=await API.StartDownload(); }catch(e){ err=String(e); }
+    if(err){ m.classList.remove('on'); toast(fe(err),9000); return; }
+    const iv=setInterval(async()=>{
+      let d; try{ d=await API.DownloadStatus(); }catch(e){ return; }
+      if(d.error){ clearInterval(iv); m.classList.remove('on'); toast(fe(d.error),9000); return; }
+      const pct=d.total>0?Math.min(100,d.downloaded*100/d.total):0;
+      $('#ubar').style.width=pct+'%'; $('#uprog').textContent=t('upd_progress',{a:mb(d.downloaded),b:mb(d.total)});
+      if(d.finished){
+        clearInterval(iv); $('#ubar').style.width='100%'; $('#uprog').textContent=t('upd_bar_ready',{v:r.latest});
+        go.disabled=false; go.textContent=t('upd_restart');
+        go.onclick=async()=>{ go.disabled=true; $('#uprog').textContent=t('upd_restarting');
+          let e2=''; try{ e2=await API.ApplyUpdate(); }catch(e){ e2=String(e); }
+          if(e2){ m.classList.remove('on'); toast(fe(e2),9000); } };
+      }
+    },300);
+  };
 }
 const openSettings=()=>{ showVersion(); $('#updmsg').textContent=''; $('#updnow').style.display='none'; fillSettings(); $('#smodal').classList.add('on'); };
 const closeSettings=()=>$('#smodal').classList.remove('on');

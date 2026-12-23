@@ -91,7 +91,13 @@ function ownerTabs(){
 }
 async function renderAdmins(){
   let list=[]; try{ list=await API.OwnerAdmins()||[]; }catch(e){}
+  let srv=false, blk=[]; try{ srv=await API.ServerOn(); if(srv) blk=await API.OwnerBlocked()||[]; }catch(e){}
   const box=$('#oadmins'); box.textContent='';
+  if(srv){
+    const sy=document.createElement('button'); sy.className='btn ghost sm'; sy.style.marginBottom='10px'; sy.textContent=t('own_sync');
+    sy.onclick=async()=>{ sy.disabled=true; sy.textContent='…'; try{ await API.OwnerSync(); }catch(e){} renderAdmins(); };
+    box.appendChild(sy);
+  }
   if(!list.length){ box.innerHTML='<p class="about">'+esc(t('own_none'))+'</p>'; return; }
   list.forEach(a=>{
     const sales=a.sales||[], card=document.createElement('div'); card.className='acard';
@@ -103,7 +109,15 @@ async function renderAdmins(){
     const tg=document.createElement('button'); tg.className='btn ghost sm'; tg.textContent='▾'; tg.style.flex='0 0 44px';
     const rm=document.createElement('button'); rm.className='btn ghost sm danger'; rm.textContent=t('own_remove');
     rm.onclick=async()=>{ await API.OwnerRemoveAdmin(a.id); renderAdmins(); };
-    row.append(k,tg,rm); card.appendChild(row);
+    row.append(k,tg);
+    if(srv){
+      const isB=blk.includes(a.id);
+      if(isB) card.classList.add('blocked');
+      const bb=document.createElement('button'); bb.className='btn ghost sm'+(isB?'':' danger'); bb.textContent=t(isB?'own_unblock':'own_block');
+      bb.onclick=async()=>{ bb.disabled=true; let e=''; try{ e=await API.OwnerBlock(a.id,!isB); }catch(x){ e=String(x); } if(e){ alert(friendly(e)); } renderAdmins(); };
+      row.append(bb);
+    }
+    row.append(rm); card.appendChild(row);
     const tbl=document.createElement('div'); tbl.className='stbl'; tbl.style.display='none';
     tbl.innerHTML=sales.map(x=>'<div class="srow"><b>'+esc(x.machine)+'</b><small>'+fmtTime(x.date)+'</small></div>').join('')||'';
     tg.onclick=()=>{ tbl.style.display=tbl.style.display==='none'?'':'none'; tg.textContent=tbl.style.display==='none'?'▾':'▴'; };
@@ -145,7 +159,7 @@ export function initLicense(changed){
   $('#agen').onclick=async()=>{
     $('#aerr').textContent=''; $('#aout').textContent='';
     let r; try{ r=await API.AdminGenerate($('#amc').value.trim()); }catch(e){ r={error:String(e)}; }
-    if(r.error){ $('#aerr').textContent=friendly(r.error); return; }
+    if(r.error){ $('#aerr').textContent=friendly(r.error); if(r.error.startsWith('revoked')){ await refreshLicense(); onChange&&onChange(); } return; }
     $('#aout').textContent=r.key; $('#acopy').style.display=''; $('#acopy').onclick=e=>copy(r.key,e.currentTarget);
     renderHistory();
   };

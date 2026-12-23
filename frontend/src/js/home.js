@@ -145,8 +145,8 @@ function orbit(ctx){
     const th=ctx.theme(p.name), ring=many&&i>=outer?1:0;
     const k=ring?i-outer:i, cnt=ring?inner:outer;
     const ang=(k/cnt)*Math.PI*2-Math.PI/2+(ring?Math.PI/cnt:0);
-    const rx=ring?22:40, ry=ring?20:35;
-    const x=50+Math.cos(ang)*rx, y=50+Math.sin(ang)*ry;
+    const rx=ring?22:40, ry=ring?18:30;
+    const x=50+Math.cos(ang)*rx, y=46+Math.sin(ang)*ry;
     const pl=document.createElement('div'); pl.className='pl'; pl.dataset.p=p.name;
     pl.style.cssText='left:'+x+'%;top:'+y+'%;--pa:'+th.accent+';--pc1:'+th.c1+';--pc2:'+th.c2+';--pg:'+th.glow+';--i:'+i+';--d:'+(18+(i%6)*3)+'s;--sc:'+sc;
     const list=A(ctx,p), cur=list.find(a=>a.current);

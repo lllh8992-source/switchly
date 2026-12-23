@@ -15,6 +15,11 @@ func NewService(e *engine.Engine) *Service {
 	go cleanupOld()
 	s := &Service{eng: e}
 	s.loadLicense()
+	go func() {
+		if refreshBlocked() && serverURL() != "" {
+			s.loadLicense()
+		}
+	}()
 	e.Limit = s.accountLimit
 	return s
 }

@@ -437,11 +437,11 @@ html[dir=rtl] .mn{}
 .pill.admin{cursor:pointer}
 @keyframes shimmer{to{background-position:-200% 0}}
 
-#lmodal,#amodal,#qmodal{position:fixed;inset:0;z-index:52;display:grid;place-items:center;background:rgba(4,6,12,.72);
+#lmodal,#amodal,#qmodal,#umodal{position:fixed;inset:0;z-index:52;display:grid;place-items:center;background:rgba(4,6,12,.72);
   backdrop-filter:blur(12px);opacity:0;pointer-events:none;transition:opacity .3s}
-#lmodal.on,#amodal.on,#qmodal.on{opacity:1;pointer-events:auto}
-#lmodal .pbox,#amodal .pbox,#qmodal .pbox{transform:translateY(26px) scale(.96);transition:.4s var(--ease)}
-#lmodal.on .pbox,#amodal.on .pbox,#qmodal.on .pbox{transform:none}
+#lmodal.on,#amodal.on,#qmodal.on,#umodal.on{opacity:1;pointer-events:auto}
+#lmodal .pbox,#amodal .pbox,#qmodal .pbox,#umodal .pbox{transform:translateY(26px) scale(.96);transition:.4s var(--ease)}
+#lmodal.on .pbox,#amodal.on .pbox,#qmodal.on .pbox,#umodal.on .pbox{transform:none}
 .lbox{width:min(520px,94vw);text-align:center;max-height:92vh;overflow:auto}
 .lbox h2{border:0;padding:0;margin:0 0 6px}
 .lbox h3{text-align:start}
@@ -691,3 +691,10 @@ html[dir=rtl] .qc .qlogo{right:auto;left:-5px}
 .hname{position:absolute;left:0;right:0;bottom:4px;text-align:center}
 .hname h2{font-size:30px;font-weight:900}.hname p{color:var(--muted);font-size:13px;margin:2px 0 10px}
 .hdock{display:flex;justify-content:center;gap:12px;padding:10px 20px 8px;overflow-x:auto;scrollbar-width:none}
+
+/* update popup */
+#umodal .updico{display:block;width:54px;height:54px;margin:0 auto 10px;border-radius:50%;background:radial-gradient(circle at 35% 30%,var(--accent,#5ac8fa),transparent 70%),rgba(255,255,255,.08);position:relative}
+#umodal .updico::after{content:"\2193";position:absolute;inset:0;display:grid;place-items:center;font-size:26px;font-weight:800}
+#umodal .bar2{height:8px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden;margin:10px 0 4px}
+#umodal .bar2 i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#5ac8fa,#a78bfa);transition:width .25s}
+.acard.blocked{opacity:.6;border-color:rgba(255,90,90,.45)}
