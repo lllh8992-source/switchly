@@ -45,6 +45,10 @@ func (s *Service) Switch(platform, id string) string {
 	return msg(s.eng.Switch(platform, id))
 }
 
+func (s *Service) Rename(platform, id, name string) string {
+	return msg(s.eng.Rename(platform, id, name))
+}
+
 func (s *Service) Delete(platform, id string) string {
 	return msg(s.eng.Delete(platform, id))
 }

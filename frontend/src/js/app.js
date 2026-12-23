@@ -3,8 +3,8 @@ import { API } from './bridge.js';
 import LOGOS from './logos.js';
 import { initBackgrounds, applyBg } from './backgrounds.js';
 import { drawHome, LAYOUTS, chosenLayout, setLayout, qsConfig, setQsConfig, noteUsed, accKey } from './home.js';
-import { lic, isPro, refreshLicense, initLicense, openLicense, paintPlan } from './license.js';
-import { t, accCount, friendly, applyStatic, setLang, getLang, LANGS } from './i18n.js';
+import { lic, isPro, isOwner, ownerHello, refreshLicense, initLicense, openLicense, paintPlan } from './license.js';
+import { ago, t, accCount, friendly, applyStatic, setLang, getLang, LANGS } from './i18n.js';
 
 const $=s=>document.querySelector(s);
 const root=document.documentElement;
@@ -14,7 +14,7 @@ function theme(n){ return THEMES[n]||{c1:"#0d1220",c2:"#1b2440",accent:"#7c8cff"
 
 // Retarget every colour variable. CSS transitions make the page cross-fade.
 function applyTheme(n){
-  const t=n?theme(n):{c1:"#071426",c2:"#0e2f4d",accent:"#4fc3f7",glow:"#9fe3ff"};
+  const t=n?theme(n):isOwner()?{c1:"#1c060a",c2:"#52101a",accent:"#ff4d5e",glow:"#ffb3ba"}:{c1:"#071426",c2:"#0e2f4d",accent:"#4fc3f7",glow:"#9fe3ff"};
   root.style.setProperty('--c1',t.c1); root.style.setProperty('--c2',t.c2);
   root.style.setProperty('--accent',t.accent); root.style.setProperty('--glow',t.glow);
 }
@@ -35,11 +35,12 @@ function toast(msg,ms){
 const logoUrl=n=>LOGOS[n]?"url('/img/platform/"+LOGOS[n]+".svg')":'none';
 
 function buildTiles(anim){
+  if(state.cur) return; // drawn when we come back home
   const box=$('#tiles');
   const q=$('#pq').value.trim().toLowerCase();
   const vis=state.platforms.filter(p=>p.enabled!==false && p.name.toLowerCase().includes(q));
   if(!vis.length){ box.className=''; box.innerHTML='<div class="none">'+(q?t('plat_nomatch',{q:esc(q)}):t('plat_none'))+'</div>'; return; }
-  drawHome({box,plats:vis,accs:state.home,theme,logo:logoUrl,open:choose,swap:homeSwitch,anim:anim!==false});
+  drawHome({box,plats:vis,accs:state.home,theme,logo:logoUrl,open:choose,swap:homeSwitch,tint:n=>applyTheme(n),anim:anim!==false});
 }
 
 // accounts of every platform, for the home screen (quick switching)
@@ -154,7 +155,7 @@ function info(){
     el.innerHTML='<div class="name">'+esc(a.name)+'</div><div class="note">'+(a.note?esc(a.note):(a.current?t('signed_in'):'&nbsp;'))+'</div>'+
       '<div class="actions"><button class="btn" id="isw">'+t('switch_btn')+'</button><button class="btn ghost danger" id="idel">'+t('remove')+'</button></div>'+
       add+dots();
-    $('#isw').onclick=()=>doSwitch(a); $('#idel').onclick=()=>doDelete(a);
+    $('#isw').onclick=()=>doSwitch(a); $('#idel').onclick=()=>doDelete(a); $('#iren').onclick=()=>doRename(a);
   }
   if(adding){ $('#isave').onclick=ask; $('#icancel').onclick=()=>{ state.adding=null; info(); }; }
   else $('#iadd').onclick=beginAdd;
@@ -175,6 +176,23 @@ async function doSwitch(a){
   $('#sw').classList.remove('on'); state.keep=idx;
   if(err) toast(t('failed',{msg:friendly(err)})); else { noteUsed(state.cur,a.id); toast(t('t_switched',{name:a.name})); }
   await load();
+}
+
+// ---- rename: reuse the name box ----
+function askName(title,desc,initial,done){
+  const m=$('#modal'), i=$('#mi');
+  const old={t:$('#mt').textContent,p:$('#mp').textContent,mo:$('#mo').onclick,mc:$('#mc').onclick,k:i.onkeydown};
+  $('#mt').textContent=title; $('#mp').textContent=desc; i.value=initial; m.classList.add('on'); setTimeout(()=>{i.focus();i.select();},60);
+  const close=()=>{ m.classList.remove('on'); $('#mt').textContent=old.t; $('#mp').textContent=old.p; $('#mo').onclick=old.mo; $('#mc').onclick=old.mc; i.onkeydown=old.k; };
+  const go=async()=>{ const v=i.value.trim(); if(!v){ i.focus(); return; } close(); await done(v); };
+  $('#mc').onclick=close; $('#mo').onclick=go; i.onkeydown=e=>{ if(e.key==='Enter') go(); if(e.key==='Escape') close(); };
+}
+function doRename(a){
+  askName(t('rename'),t('rename_title'),a.name,async v=>{
+    let err=''; try{ err=await API.Rename(state.cur,a.id,v);}catch(e){err=String(e);}
+    if(err) toast(t('failed',{msg:friendly(err)}),7000); else toast(t('t_saved',{name:v}));
+    await load();
+  });
 }
 
 async function doDelete(a){
@@ -396,8 +414,8 @@ document.addEventListener('keydown',e=>{
   state.platforms.sort((a,b)=>{const x=first.indexOf(a.name),y=first.indexOf(b.name);
     return (x<0?99:x)-(y<0?99:y)||a.name.localeCompare(b.name);});
   applyStatic(); applyTheme(null); await refreshLicense(); await loadHome(); buildTiles(); initBackgrounds(toast);
-  initLicense(unlocked=>{ applyBg(); buildTiles(false); fillSettings(); refreshLicense().then(()=>fillSettings()); });
-  paintPlan();
+  initLicense(unlocked=>{ applyTheme(null); applyBg(); buildTiles(false); fillSettings(); refreshLicense().then(()=>fillSettings()); });
+  paintPlan(); applyTheme(null); if(isOwner()) setTimeout(()=>ownerHello(false),600);
   const sp=$('#sparks'); for(let i=0;i<26;i++){ const d=document.createElement('i'); d.style.cssText='left:'+(Math.random()*100)+'%;animation-duration:'+(9+Math.random()*10)+'s;animation-delay:'+(-Math.random()*14)+'s;transform:scale('+(.6+Math.random()*1.2)+')'; sp.appendChild(d); }
   try{ const v=await API.JustUpdated(); if(v) toast(t('upd_done',{v}),9000); }catch(e){}
   setTimeout(autoUpdate,2500);

@@ -21,12 +21,15 @@ type Account struct {
 	Note    string `json:"note,omitempty"`
 	Current bool   `json:"current"`
 	Saved   string `json:"saved,omitempty"`
+	// LastUsed is when this account was last made active (unix seconds, 0 = never).
+	LastUsed int64 `json:"lastUsed,omitempty"`
 }
 
 type meta struct {
-	Name  string `json:"name"`
-	Note  string `json:"note,omitempty"`
-	Saved string `json:"saved"`
+	Name     string `json:"name"`
+	Note     string `json:"note,omitempty"`
+	Saved    string `json:"saved"`
+	LastUsed int64  `json:"lastUsed,omitempty"`
 }
 
 // Engine saves and restores login state for every platform in the catalogue.
@@ -153,7 +156,7 @@ func (e *Engine) List(platform string) ([]Account, error) {
 		if err != nil || json.Unmarshal(b, &m) != nil {
 			continue
 		}
-		out = append(out, Account{ID: d.Name(), Name: m.Name, Note: m.Note, Saved: m.Saved, Current: d.Name() == cur})
+		out = append(out, Account{ID: d.Name(), Name: m.Name, Note: m.Note, Saved: m.Saved, LastUsed: m.LastUsed, Current: d.Name() == cur})
 	}
 	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
 	return out, nil
@@ -438,6 +441,53 @@ func (e *Engine) readCurrent(platform string) string {
 func (e *Engine) writeCurrent(platform, id string) {
 	_ = os.MkdirAll(e.dir(platform), 0o700)
 	_ = os.WriteFile(e.curFile(platform), []byte(id), 0o600)
+	if id != "" {
+		e.touch(platform, id)
+	}
+}
+
+// touch records "last opened" for an account.
+func (e *Engine) touch(platform, id string) {
+	path := filepath.Join(e.dir(platform), id, "meta.json")
+	var m meta
+	if b, err := os.ReadFile(path); err != nil || json.Unmarshal(b, &m) != nil {
+		return
+	}
+	m.LastUsed = time.Now().Unix()
+	if b, err := json.MarshalIndent(m, "", " "); err == nil {
+		_ = os.WriteFile(path, b, 0o600)
+	}
+}
+
+// Rename changes the name an account is shown under.
+func (e *Engine) Rename(platform, id, name string) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if _, err := e.platform(platform); err != nil {
+		return err
+	}
+	if !validID(id) {
+		return coded("badid", "", "")
+	}
+	name = SanitizeName(name)
+	if name == "" {
+		return coded("noname", "", "")
+	}
+	list, _ := e.List(platform)
+	for _, a := range list {
+		if a.ID != id && strings.EqualFold(a.Name, name) {
+			return coded("nameused", name, "")
+		}
+	}
+	path := filepath.Join(e.dir(platform), id, "meta.json")
+	var m meta
+	b, err := os.ReadFile(path)
+	if err != nil || json.Unmarshal(b, &m) != nil {
+		return coded("notfound", "", "")
+	}
+	m.Name = name
+	out, _ := json.MarshalIndent(m, "", " ")
+	return os.WriteFile(path, out, 0o600)
 }
 
 // validID accepts only the 12-character hex ids this engine creates, so an id

@@ -307,3 +307,42 @@ func TestFreeLimitStopsSteamImport(t *testing.T) {
 		t.Fatalf("BeginAdd should refuse at the limit, got %v", err)
 	}
 }
+
+func TestRenameAndLastUsed(t *testing.T) {
+	tmp := t.TempDir()
+	cfg := filepath.Join(tmp, "Steam", "config")
+	os.MkdirAll(cfg, 0o755)
+	os.WriteFile(filepath.Join(tmp, "Steam", "steam.exe"), []byte("x"), 0o755)
+	os.WriteFile(filepath.Join(cfg, "loginusers.vdf"), []byte(sampleVDF), 0o644)
+	e := &Engine{store: filepath.Join(tmp, "s"), cat: map[string]Platform{"Steam": {
+		Name: "Steam", ExeLocationDefault: StringList{filepath.Join(tmp, "Steam", "steam.exe")}}}}
+	e.SyncSteam("Steam", "")
+	list, _ := e.List("Steam")
+	if len(list) != 2 {
+		t.Fatal(list)
+	}
+	if err := e.Rename("Steam", list[0].ID, "  New<name> "); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Rename("Steam", list[1].ID, "new_name_"); err == nil {
+		t.Log("(sanitised names differ, fine)")
+	}
+	if err := e.Rename("Steam", list[1].ID, ""); err == nil {
+		t.Fatal("empty name accepted")
+	}
+	list, _ = e.List("Steam")
+	found := false
+	for _, a := range list {
+		if strings.HasPrefix(a.Name, "New_name") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("rename lost: %+v", list)
+	}
+	e.writeCurrent("Steam", list[0].ID)
+	list, _ = e.List("Steam")
+	if list[0].LastUsed == 0 && list[1].LastUsed == 0 {
+		t.Fatal("last used not recorded")
+	}
+}

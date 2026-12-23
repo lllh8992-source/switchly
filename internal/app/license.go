@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sort"
 	"sync"
 	"time"
 
@@ -13,7 +14,8 @@ import (
 
 // LicenseInfo is what the UI needs to know about the current plan.
 type LicenseInfo struct {
-	Tier    string `json:"tier"` // free | pro | admin
+	Tier    string `json:"tier"` // free | pro | admin | owner
+	Name    string `json:"name,omitempty"`
 	Machine string `json:"machine"`
 	Limit   int    `json:"limit"` // 0 = unlimited
 	Used    int    `json:"used"`
@@ -21,27 +23,47 @@ type LicenseInfo struct {
 
 type licFile struct {
 	Key   string `json:"key,omitempty"`   // customer key (bound to this PC)
-	Admin string `json:"admin,omitempty"` // owner's admin key
+	Admin string `json:"admin,omitempty"` // reseller's admin key
+	Owner string `json:"owner,omitempty"` // the owner key
 }
 
-// Issued is one key the owner has made (kept only on the owner's PC).
+// Issued is one key made on this PC (by the owner or an admin).
 type Issued struct {
 	Machine string `json:"machine"`
 	Key     string `json:"key"`
 	Date    string `json:"date"`
 }
 
-// KeyResult is returned by AdminGenerate.
+// KeyResult is returned when a key is made.
 type KeyResult struct {
 	Key   string `json:"key"`
+	Error string `json:"error"`
+}
+
+// AdminInfo is one reseller as the owner sees them.
+type AdminInfo struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	Created string   `json:"created"`
+	Key     string   `json:"key"`
+	Sales   []Issued `json:"sales"`
+}
+
+// ImportResult is returned by OwnerImportReport.
+type ImportResult struct {
+	Admin string `json:"admin"`
+	Added int    `json:"added"`
 	Error string `json:"error"`
 }
 
 type licState struct {
 	mu    sync.RWMutex
 	tier  string
-	admin ed25519.PrivateKey
+	owner ed25519.PrivateKey
+	admin *license.Admin
 }
+
+const stamp = "2006-01-02 15:04:05"
 
 func dataDir() string {
 	base := os.Getenv("APPDATA")
@@ -57,22 +79,38 @@ func dataDir() string {
 
 func licPath() string    { return filepath.Join(dataDir(), "license.json") }
 func issuedPath() string { return filepath.Join(dataDir(), "issued.json") }
+func adminsPath() string { return filepath.Join(dataDir(), "admins.json") }
+
+func readJSON(path string, v any) {
+	b, err := os.ReadFile(path)
+	if err == nil {
+		_ = json.Unmarshal(b, v)
+	}
+}
+func writeJSON(path string, v any) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(v, "", " ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, b, 0o600)
+}
 
 func (s *Service) loadLicense() {
 	s.lic.mu.Lock()
 	defer s.lic.mu.Unlock()
-	s.lic.tier, s.lic.admin = "free", nil
-	b, err := os.ReadFile(licPath())
-	if err != nil {
-		return
-	}
+	s.lic.tier, s.lic.owner, s.lic.admin = "free", nil, nil
 	var f licFile
-	if json.Unmarshal(b, &f) != nil {
+	readJSON(licPath(), &f)
+	// Everything is re-checked on every start, so editing the file grants nothing.
+	if priv := license.OwnerPrivate(f.Owner); priv != nil {
+		s.lic.tier, s.lic.owner = "owner", priv
 		return
 	}
-	// Everything is re-checked on every start, so editing the file grants nothing.
-	if priv := license.AdminPrivate(f.Admin); priv != nil {
-		s.lic.tier, s.lic.admin = "admin", priv
+	if a, err := license.ParseAdmin(f.Admin); err == nil {
+		s.lic.tier, s.lic.admin = "admin", a
 		return
 	}
 	if f.Key != "" && license.Verify(f.Key) == nil {
@@ -94,39 +132,41 @@ func (s *Service) accountLimit() int {
 }
 
 func (s *Service) LicenseStatus() LicenseInfo {
-	return LicenseInfo{Tier: s.tier(), Machine: license.MachineCode(), Limit: s.accountLimit(), Used: s.eng.Total()}
-}
-
-func saveLic(f licFile) error {
-	if err := os.MkdirAll(dataDir(), 0o700); err != nil {
-		return err
+	s.lic.mu.RLock()
+	name := ""
+	if s.lic.admin != nil {
+		name = s.lic.admin.Name
 	}
-	b, _ := json.Marshal(f)
-	return os.WriteFile(licPath(), b, 0o600)
+	s.lic.mu.RUnlock()
+	return LicenseInfo{Tier: s.tier(), Name: name, Machine: license.MachineCode(), Limit: s.accountLimit(), Used: s.eng.Total()}
 }
 
-// Activate accepts either a customer key or the owner's admin key.
+// Activate accepts a customer key, an admin key or the owner key.
 // It returns "" on success or an error code the UI translates.
 func (s *Service) Activate(key string) string {
-	if priv := license.AdminPrivate(key); priv != nil {
-		if err := saveLic(licFile{Admin: key}); err != nil {
-			return "generic||" + err.Error()
-		}
-		s.loadLicense()
-		return ""
-	}
-	switch err := license.Verify(key); err {
-	case nil:
-		if err := saveLic(licFile{Key: key}); err != nil {
-			return "generic||" + err.Error()
-		}
-		s.loadLicense()
-		return ""
-	case license.ErrWrongPC:
-		return "wrongpc||"
+	var f licFile
+	switch {
+	case license.OwnerPrivate(key) != nil:
+		f.Owner = key
 	default:
-		return "badkey||"
+		if _, err := license.ParseAdmin(key); err == nil {
+			f.Admin = key
+			break
+		}
+		switch err := license.Verify(key); err {
+		case nil:
+			f.Key = key
+		case license.ErrWrongPC:
+			return "wrongpc||"
+		default:
+			return "badkey||"
+		}
 	}
+	if err := writeJSON(licPath(), f); err != nil {
+		return "generic||" + err.Error()
+	}
+	s.loadLicense()
+	return ""
 }
 
 // Deactivate goes back to the free plan on this PC.
@@ -136,34 +176,163 @@ func (s *Service) Deactivate() string {
 	return ""
 }
 
-// AdminGenerate makes a key for a buyer's machine code. Admin only.
+func (s *Service) canMake() bool { t := s.tier(); return t == "owner" || t == "admin" }
+
+// AdminGenerate makes a customer key for a buyer's machine code. Owner or admin.
 func (s *Service) AdminGenerate(machine string) KeyResult {
 	s.lic.mu.RLock()
-	priv := s.lic.admin
+	owner, admin := s.lic.owner, s.lic.admin
 	s.lic.mu.RUnlock()
-	if priv == nil {
+	var key string
+	var err error
+	now := time.Now()
+	switch {
+	case owner != nil:
+		key, err = license.Generate(owner, machine, now)
+	case admin != nil:
+		key, err = license.GenerateAs(admin, machine, now)
+	default:
 		return KeyResult{Error: "badkey||"}
 	}
-	key, err := license.Generate(priv, machine, time.Now())
 	if err != nil {
 		return KeyResult{Error: "badmachine||"}
 	}
 	list := s.AdminHistory()
-	list = append([]Issued{{Machine: machine, Key: key, Date: time.Now().Format("2006-01-02 15:04")}}, list...)
-	if b, err := json.Marshal(list); err == nil {
-		_ = os.WriteFile(issuedPath(), b, 0o600)
+	list = append([]Issued{{Machine: machine, Key: key, Date: now.Format(stamp)}}, list...)
+	_ = writeJSON(issuedPath(), list)
+	return KeyResult{Key: key}
+}
+
+// AdminHistory lists the keys made on this PC.
+func (s *Service) AdminHistory() []Issued {
+	out := []Issued{}
+	if s.canMake() {
+		readJSON(issuedPath(), &out)
+	}
+	return out
+}
+
+// AdminExportReport is what an admin sends to the owner: a signed list of sales.
+func (s *Service) AdminExportReport() string {
+	s.lic.mu.RLock()
+	a := s.lic.admin
+	s.lic.mu.RUnlock()
+	if a == nil {
+		return ""
+	}
+	var sales []license.Sale
+	for _, x := range s.AdminHistory() {
+		sales = append(sales, license.Sale{Machine: x.Machine, Time: x.Date, Hash: license.KeyHash(x.Key)})
+	}
+	return license.ExportReport(a, sales)
+}
+
+// ---------- owner only ----------
+
+type adminRec struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	Created string   `json:"created"`
+	Key     string   `json:"key"`
+	Sales   []Issued `json:"sales"`
+}
+
+func (s *Service) ownerPriv() ed25519.PrivateKey {
+	s.lic.mu.RLock()
+	defer s.lic.mu.RUnlock()
+	return s.lic.owner
+}
+
+func loadAdmins() []adminRec {
+	var l []adminRec
+	readJSON(adminsPath(), &l)
+	return l
+}
+
+// OwnerCreateAdmin makes a new reseller key with a name.
+func (s *Service) OwnerCreateAdmin(name string) KeyResult {
+	priv := s.ownerPriv()
+	if priv == nil {
+		return KeyResult{Error: "badkey||"}
+	}
+	key, id, err := license.NewAdmin(priv, name)
+	if err != nil {
+		return KeyResult{Error: "badname||"}
+	}
+	l := append(loadAdmins(), adminRec{ID: idStr(id), Name: name, Created: time.Now().Format(stamp), Key: key})
+	if err := writeJSON(adminsPath(), l); err != nil {
+		return KeyResult{Error: "generic||" + err.Error()}
 	}
 	return KeyResult{Key: key}
 }
 
-// AdminHistory lists the keys made on this PC. Admin only.
-func (s *Service) AdminHistory() []Issued {
-	out := []Issued{}
-	if s.tier() != "admin" {
+// OwnerAdmins lists every reseller with the keys they have sold.
+func (s *Service) OwnerAdmins() []AdminInfo {
+	out := []AdminInfo{}
+	if s.ownerPriv() == nil {
 		return out
 	}
-	if b, err := os.ReadFile(issuedPath()); err == nil {
-		_ = json.Unmarshal(b, &out)
+	for _, a := range loadAdmins() {
+		sales := a.Sales
+		sort.Slice(sales, func(i, j int) bool { return sales[i].Date > sales[j].Date })
+		out = append(out, AdminInfo{ID: a.ID, Name: a.Name, Created: a.Created, Key: a.Key, Sales: sales})
 	}
 	return out
+}
+
+// OwnerRemoveAdmin deletes a reseller from this list.
+func (s *Service) OwnerRemoveAdmin(id string) string {
+	if s.ownerPriv() == nil {
+		return "badkey||"
+	}
+	var keep []adminRec
+	for _, a := range loadAdmins() {
+		if a.ID != id {
+			keep = append(keep, a)
+		}
+	}
+	_ = writeJSON(adminsPath(), keep)
+	return ""
+}
+
+// OwnerImportReport adds the sales from a report an admin sent.
+func (s *Service) OwnerImportReport(text string) ImportResult {
+	if s.ownerPriv() == nil {
+		return ImportResult{Error: "badkey||"}
+	}
+	id, sales, err := license.ImportReport(text)
+	if err != nil {
+		return ImportResult{Error: "badreport||"}
+	}
+	l := loadAdmins()
+	for i := range l {
+		if l[i].ID != idStr(id) {
+			continue
+		}
+		seen := map[string]bool{}
+		for _, x := range l[i].Sales {
+			seen[x.Key] = true
+		}
+		added := 0
+		for _, x := range sales {
+			if seen[x.Hash] {
+				continue
+			}
+			l[i].Sales = append(l[i].Sales, Issued{Machine: x.Machine, Key: x.Hash, Date: x.Time})
+			added++
+		}
+		_ = writeJSON(adminsPath(), l)
+		return ImportResult{Admin: l[i].Name, Added: added}
+	}
+	return ImportResult{Error: "unknownadmin||"}
+}
+
+func idStr(id uint32) string {
+	const hexd = "0123456789ABCDEF"
+	b := make([]byte, 8)
+	for i := 7; i >= 0; i-- {
+		b[i] = hexd[id&15]
+		id >>= 4
+	}
+	return string(b)
 }

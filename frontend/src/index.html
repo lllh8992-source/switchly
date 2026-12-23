@@ -116,7 +116,38 @@
   <button class="btn ghost sm" id="acopy" style="display:none" data-i18n="lic_copy">Copy</button>
   <h3 data-i18n="adm_hist">Keys you made</h3>
   <div id="ahist"></div>
+  <button class="btn ghost" id="aexp" style="display:none" data-i18n="adm_export">Export my sales report</button>
+  <div id="aexpbox" style="display:none"><p class="about" data-i18n="adm_export_hint"></p><textarea id="aexptxt" rows="4" readonly spellcheck="false"></textarea></div>
   <button class="btn ghost" id="aclose" data-i18n="close">Close</button>
+</div></div>
+
+<div id="omodal"><div class="pbox lbox owner">
+  <i class="crown big"></i>
+  <h2 data-i18n="own_title">Owner panel</h2>
+  <div class="chips" id="otabs"><button class="chip on" data-tab="admins" data-i18n="own_tab_admins">Admins</button><button class="chip" data-tab="reports" data-i18n="own_tab_reports">Reports</button><button class="chip" data-tab="keys" data-i18n="own_tab_keys">Keys</button></div>
+  <div class="otab" data-tab="admins">
+    <input id="oname" maxlength="24" spellcheck="false" data-i18n-ph="own_name_ph" placeholder="Admin name">
+    <button class="btn" id="ocreate" data-i18n="own_create">Create admin key</button>
+    <div class="err" id="oerr"></div>
+    <code id="okeyout" class="keyout"></code>
+    <button class="btn ghost sm" id="okcopy" style="display:none" data-i18n="lic_copy">Copy</button>
+    <div id="oadmins"></div>
+  </div>
+  <div class="otab" data-tab="reports" style="display:none">
+    <textarea id="oimp" rows="5" spellcheck="false" data-i18n-ph="own_import_ph" placeholder="Paste the report"></textarea>
+    <button class="btn" id="oimport" data-i18n="own_import">Import report</button>
+    <div id="oimsg"></div>
+  </div>
+  <div class="otab" data-tab="keys" style="display:none">
+    <input id="omc" spellcheck="false" data-i18n-ph="adm_machine_ph" placeholder="Machine code">
+    <button class="btn" id="ogen" data-i18n="adm_gen">Generate key</button>
+    <div class="err" id="oerr2"></div>
+    <code id="oout" class="keyout"></code>
+    <button class="btn ghost sm" id="occopy" style="display:none" data-i18n="lic_copy">Copy</button>
+    <h3 data-i18n="adm_hist">Keys you made</h3>
+    <div id="ohist"></div>
+  </div>
+  <button class="btn ghost" id="oclose" data-i18n="close">Close</button>
 </div></div>
 
 <div id="unlock"></div>

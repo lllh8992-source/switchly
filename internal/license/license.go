@@ -113,14 +113,34 @@ func verifyFor(key string, mid [8]byte) error {
 		return r
 	}, k)
 	raw, err := b32.DecodeString(k)
-	if err != nil || len(raw) != 16+ed25519.SignatureSize || raw[0] != 1 {
-		return ErrBadKey
-	}
-	if !ed25519.Verify(publicKey(), raw[:16], raw[16:]) {
+	if err != nil || len(raw) == 0 {
 		return ErrBadKey
 	}
 	var got [8]byte
-	copy(got[:], raw[1:9])
+	switch {
+	case raw[0] == 1 && len(raw) == 16+ed25519.SignatureSize:
+		// made directly by the owner
+		if !ed25519.Verify(publicKey(), raw[:16], raw[16:]) {
+			return ErrBadKey
+		}
+		copy(got[:], raw[1:9])
+	case raw[0] == 2 && len(raw) == 20+ed25519.SignatureSize+certLen:
+		// made by an admin who holds a certificate signed by the owner
+		payload, sig, cert := raw[:20], raw[20:84], raw[84:]
+		id, pub, err := checkCert(cert)
+		if err != nil {
+			return ErrBadKey
+		}
+		if binary.BigEndian.Uint32(payload[1:5]) != id || !ed25519.Verify(pub, payload, sig) {
+			return ErrBadKey
+		}
+		if Revoked[id] {
+			return ErrBadKey
+		}
+		copy(got[:], payload[5:13])
+	default:
+		return ErrBadKey
+	}
 	if got != mid {
 		return ErrWrongPC
 	}
@@ -129,8 +149,8 @@ func verifyFor(key string, mid [8]byte) error {
 
 // ---------- admin key ----------
 
-// FormatAdminKey turns the private seed into the key the owner types in.
-func FormatAdminKey(seed []byte) string {
+// FormatOwnerKey turns the private seed into the key the owner types in.
+func FormatOwnerKey(seed []byte) string {
 	enc := b32.EncodeToString(seed) // 52 characters
 	var sb strings.Builder
 	sb.WriteString("SWA")
@@ -144,8 +164,8 @@ func FormatAdminKey(seed []byte) string {
 	return sb.String()
 }
 
-// AdminPrivate returns the private key if s is the real admin key, else nil.
-func AdminPrivate(s string) ed25519.PrivateKey {
+// OwnerPrivate returns the private key if s is the real owner key, else nil.
+func OwnerPrivate(s string) ed25519.PrivateKey {
 	k := strings.ToUpper(strings.TrimSpace(s))
 	if !strings.HasPrefix(k, "SWA-") {
 		return nil

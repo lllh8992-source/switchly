@@ -1,16 +1,16 @@
-import { t, accCount } from './i18n.js';
+import { t, accCount, ago } from './i18n.js';
 import { isPro } from './license.js';
 
 // Home-screen layouts. Each one draws the same data (platforms and the accounts
 // saved for them) differently. The choice is kept in localStorage.
-export const LAYOUTS=['quick','orbit','bento','poster','classic'];
+export const LAYOUTS=['quick','orbit','bento','poster','sidebar','halo','classic'];
 const KEY='switchly-layout';
 // the layout the user chose; the free plan always gets Quick switch
 export function chosenLayout(){
   try{ const l=localStorage.getItem(KEY); if(LAYOUTS.includes(l)) return l; }catch(e){}
   return 'quick';
 }
-export function currentLayout(){ return isPro()?chosenLayout():'quick'; }
+export function currentLayout(){ return isPro()?chosenLayout():'classic'; } // the free plan gets the Classic screen
 
 // ---- quick switch: which accounts appear in the top row ----
 const QSK='switchly-qs', RK='switchly-recent';
@@ -41,7 +41,8 @@ export function drawHome(ctx){
   box.className='lay-'+L+(ctx.anim?'':' still');
   box.innerHTML='';
   if(!ctx.plats.length) return false;
-  ({quick,orbit,bento,poster,classic}[L])(ctx);
+  if(ctx.tint) ctx.tint(L==='sidebar'||L==='halo'?pickSel(ctx):null);
+  ({quick,orbit,bento,poster,sidebar,halo,classic}[L])(ctx);
   return true;
 }
 
@@ -91,7 +92,8 @@ function quick(ctx){
     pick.forEach(({p,a},i)=>{
       const th=ctx.theme(p.name), c=document.createElement('button');
       c.className='qc'+(a.current?' on':''); c.style.cssText='--pa:'+th.accent+';--pc1:'+th.c1+';--pc2:'+th.c2+';--i:'+i;
-      c.innerHTML='<i class="av">'+av(a)+'</i><span><b>'+esc(a.name)+'</b><small>'+esc(dn(p.name))+(a.current?' · '+t('active'):'')+'</small></span>';
+      c.innerHTML='<span class="qav"><i class="av">'+av(a)+'</i><span class="qlogo"><i class="logo-mask" style="--logo:'+ctx.logo(p.name)+'"></i></span></span>'+
+        '<span class="qt"><b>'+esc(a.name)+'</b><small>'+esc(dn(p.name))+'</small><em>'+esc(ago(a.lastUsed,a.current))+'</em></span>';
       c.onclick=()=>ctx.swap(p.name,a); row.appendChild(c);
     });
     q.appendChild(row); ctx.box.appendChild(q);
@@ -170,4 +172,69 @@ function classic(ctx){
     b.onclick=()=>ctx.open(p.name,b);
     ctx.box.appendChild(b);
   });
+}
+
+// ---- sidebar: a rail of platforms, the chosen one fills the page ----
+let sel=null;
+function pickSel(ctx){
+  if(!sel||!ctx.plats.find(p=>p.name===sel)){
+    const c=ctx.plats.find(p=>A(ctx,p).some(a=>a.current));
+    sel=(c||ctx.plats[0]).name;
+  }
+  return sel;
+}
+function vars(th){ return '--pa:'+th.accent+';--pc1:'+th.c1+';--pc2:'+th.c2+';--pg:'+th.glow; }
+function accCard(ctx,p,a,i){
+  const c=document.createElement('button'); c.className='ac'+(a.current?' on':''); c.style.setProperty('--i',i);
+  c.innerHTML='<i class="av big">'+av(a)+'</i><b>'+esc(a.name)+'</b><small>'+esc(ago(a.lastUsed,a.current))+'</small>'+(a.current?'<span class="bdg">'+esc(t('active'))+'</span>':'');
+  c.onclick=()=>ctx.swap(p.name,a); return c;
+}
+function sidebar(ctx){
+  const w=document.createElement('div'); w.className='sbw';
+  const rail=document.createElement('nav'); rail.className='rail';
+  const main=document.createElement('section'); main.className='smain';
+  const draw=()=>{
+    const p=ctx.plats.find(x=>x.name===sel), th=ctx.theme(p.name);
+    w.style.cssText=vars(th); if(ctx.tint) ctx.tint(p.name);
+    rail.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.p===sel));
+    const list=A(ctx,p);
+    main.innerHTML='<div class="mh"><i class="logo-mask" style="--logo:'+ctx.logo(p.name)+'"></i><div><h2>'+esc(dn(p.name))+'</h2><p>'+accCount(list.length)+'</p></div></div>';
+    const g=document.createElement('div'); g.className='ag';
+    list.forEach((a,i)=>g.appendChild(accCard(ctx,p,a,i)));
+    const add=document.createElement('button'); add.className='ac add'; add.innerHTML='<i class="av big">+</i><b>'+esc(t('lay_add').replace('+ ',''))+'</b>';
+    add.onclick=()=>ctx.open(p.name,add); g.appendChild(add);
+    main.appendChild(g);
+    const open=document.createElement('button'); open.className='btn ghost sopen'; open.textContent=t('lay_open'); open.onclick=()=>ctx.open(p.name,open);
+    main.appendChild(open);
+  };
+  ctx.plats.forEach(p=>{
+    const b=document.createElement('button'); b.dataset.p=p.name; b.title=p.name; b.style.cssText=vars(ctx.theme(p.name));
+    b.innerHTML='<i class="logo-mask" style="--logo:'+ctx.logo(p.name)+'"></i>';
+    b.onclick=()=>{ sel=p.name; draw(); }; rail.appendChild(b);
+  });
+  w.append(rail,main); ctx.box.appendChild(w); draw();
+}
+
+// ---- halo: one big orb, its accounts circle around it, a dock below ----
+function halo(ctx){
+  const w=document.createElement('div'); w.className='halow';
+  const stage=document.createElement('div'); stage.className='hstage';
+  const dock=document.createElement('div'); dock.className='hdock';
+  const draw=()=>{
+    const p=ctx.plats.find(x=>x.name===sel), th=ctx.theme(p.name), list=A(ctx,p).slice(0,8);
+    w.style.cssText=vars(th); if(ctx.tint) ctx.tint(p.name);
+    dock.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.p===sel));
+    stage.innerHTML='<div class="hring"></div><button class="hball"><i class="logo-mask" style="--logo:'+ctx.logo(p.name)+'"></i></button>'+
+      '<div class="hmoons">'+list.map((a,k)=>'<button class="hm'+(a.current?' on':'')+'" style="--k:'+(k/list.length*360)+'deg" title="'+esc(a.name)+'" data-k="'+k+'"><span>'+av(a)+'</span><em>'+esc(a.name)+'</em></button>').join('')+'</div>'+
+      '<div class="hname"><h2>'+esc(dn(p.name))+'</h2><p>'+accCount(A(ctx,p).length)+'</p><button class="btn ghost">'+esc(t('lay_open'))+'</button></div>';
+    stage.querySelector('.hball').onclick=()=>ctx.open(p.name,stage.querySelector('.hball'));
+    stage.querySelector('.hname .btn').onclick=()=>ctx.open(p.name,stage.querySelector('.hname .btn'));
+    stage.querySelectorAll('.hm').forEach(m=>m.onclick=()=>ctx.swap(p.name,list[+m.dataset.k]));
+  };
+  ctx.plats.forEach(p=>{
+    const b=document.createElement('button'); b.dataset.p=p.name; b.title=p.name; b.style.cssText=vars(ctx.theme(p.name));
+    b.innerHTML='<i class="logo-mask" style="--logo:'+ctx.logo(p.name)+'"></i>';
+    b.onclick=()=>{ sel=p.name; draw(); }; dock.appendChild(b);
+  });
+  w.append(stage,dock); ctx.box.appendChild(w); draw();
 }

@@ -34,6 +34,12 @@ function real() {
     Deactivate: () => call("Deactivate"),
     AdminGenerate: (m) => call("AdminGenerate", m),
     AdminHistory: () => call("AdminHistory"),
+    AdminExportReport: () => call("AdminExportReport"),
+    OwnerCreateAdmin: (n) => call("OwnerCreateAdmin", n),
+    OwnerAdmins: () => call("OwnerAdmins"),
+    OwnerRemoveAdmin: (id) => call("OwnerRemoveAdmin", id),
+    OwnerImportReport: (t) => call("OwnerImportReport", t),
+    Rename: (p, id, n) => call("Rename", p, id, n),
   };
 }
 
@@ -67,12 +73,13 @@ function demo() {
     async LicenseStatus() {
       const tier = localStorage.getItem("demo-tier") || "free";
       const used = Object.values(DB).reduce((n, l) => n + l.length, 0);
-      return { tier, machine: "A1B2-C3D4-E5F6-0718", limit: tier === "free" ? 5 : 0, used };
+      return { tier, name: tier === "admin" ? "Ahmed" : "", machine: "A1B2-C3D4-E5F6-0718", limit: tier === "free" ? 5 : 0, used };
     },
     async Activate(k) {
       k = String(k).trim().toUpperCase();
       if (k === "DEMO-PRO") { localStorage.setItem("demo-tier", "pro"); return ""; }
       if (k === "DEMO-ADMIN") { localStorage.setItem("demo-tier", "admin"); return ""; }
+      if (k === "DEMO-OWNER") { localStorage.setItem("demo-tier", "owner"); return ""; }
       return "badkey||";
     },
     async Deactivate() { localStorage.removeItem("demo-tier"); return ""; },
@@ -85,6 +92,20 @@ function demo() {
       return { key, error: "" };
     },
     async AdminHistory() { return JSON.parse(localStorage.getItem("demo-issued") || "[]"); },
+    async AdminExportReport() { return "SWR-DEMO" + btoa(localStorage.getItem("demo-issued") || "[]").slice(0, 60); },
+    async OwnerCreateAdmin(n) {
+      if (!String(n).trim()) return { key: "", error: "badname||" };
+      const l = JSON.parse(localStorage.getItem("demo-admins") || "[]");
+      const key = "SWD-" + Array.from({ length: 14 }, () => Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, "2")).join("-");
+      const now = new Date().toISOString().slice(0, 19).replace("T", " ");
+      l.push({ id: Math.random().toString(16).slice(2, 10).toUpperCase(), name: n, created: now, key,
+        sales: [{ machine: "A1B2-C3D4-E5F6-0718", key: "x", date: now }, { machine: "9F8E-7D6C-5B4A-3210", key: "y", date: "2026-12-22 18:02:44" }] });
+      localStorage.setItem("demo-admins", JSON.stringify(l)); return { key, error: "" };
+    },
+    async OwnerAdmins() { return JSON.parse(localStorage.getItem("demo-admins") || "[]"); },
+    async OwnerRemoveAdmin(id) { localStorage.setItem("demo-admins", JSON.stringify(JSON.parse(localStorage.getItem("demo-admins") || "[]").filter((a) => a.id !== id))); return ""; },
+    async OwnerImportReport() { return { admin: "", added: 0, error: "badreport||" }; },
+    async Rename(p, id, n) { const a = (DB[p] || []).find((x) => x.id === id); if (!n.trim()) return "noname||"; if (a) { a.name = n; save(); } return ""; },
   };
 }
 
