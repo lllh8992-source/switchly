@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Switchly</title>
+<link rel="icon" type="image/png" href="/icon.png">
+<link rel="stylesheet" href="/css/app.css">
+</head><body>
+<div id="bg"><i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i></div>
+<div id="art" class="art"></div>
+<div id="wash"></div>
+
+<!-- Home: a tile for every platform -->
+<section id="home" class="screen on">
+  <header class="bar">
+    <img class="applogo" src="/icon.png" alt="">
+    <div class="brand"><b>SWITCHLY</b><span data-i18n="brand_sub">Pick a platform</span></div>
+    <button class="pill free" id="planpill"></button>
+    <label class="search"><span>🔍</span><input id="pq" data-i18n-ph="search_platforms" placeholder="Search platforms"></label>
+    <button class="btn ghost gear" id="gear" data-i18n-title="settings" title="Settings">⚙</button>
+  </header>
+  <div id="tiles"></div>
+  <footer id="foot"><button class="btn ghost" id="manage" data-i18n="manage">＋ Manage Platforms</button></footer>
+</section>
+
+<!-- Accounts of one platform -->
+<section id="acc" class="screen">
+  <header class="bar">
+    <button class="btn ghost" id="back" data-i18n="back">← All platforms</button>
+    <div class="phead"><i id="plogo" class="logo-mask"></i>
+      <div><h1 id="title">Switchly</h1><div id="sub"></div></div></div>
+    <label class="search"><span>🔍</span><input id="q" data-i18n-ph="search_accounts" placeholder="Search accounts"></label>
+    <div id="seg" data-i18n-title="style_title" title="Account style"><button data-m="orb" data-i18n="style_orb">Orbs</button><button data-m="card" data-i18n="style_card">Cards</button></div>
+    <button class="btn ghost" id="refresh" data-i18n="refresh">Refresh</button>
+    <button class="btn ghost gear" id="gear2" data-i18n-title="settings" title="Settings">⚙</button>
+  </header>
+  <div id="view">
+    <div id="stagebox">
+      <button class="arrow l" id="prev" aria-label="Previous">‹</button>
+      <button class="arrow r" id="next" aria-label="Next">›</button>
+      <div id="discs"></div>
+    </div>
+    <div id="info"></div>
+  </div>
+</section>
+
+<!-- Platform settings (which platforms are shown) -->
+<div id="pmodal"><div class="pbox">
+  <h2 data-i18n="ps_title">Platform Settings</h2>
+  <h3 data-i18n="ps_off">Disabled platforms. Click to enable them.</h3>
+  <div class="chips" id="offlist"></div>
+  <h3 data-i18n="ps_on">Visible platforms. Click to disable them.</h3>
+  <div class="chips" id="onlist"></div>
+  <button class="btn" id="pclose" data-i18n="close">Close</button>
+</div></div>
+
+<!-- App settings (language) -->
+<div id="smodal"><div class="pbox sbox">
+  <h2 data-i18n="set_title">Settings</h2>
+  <h3 data-i18n="plan_title">Plan</h3>
+  <div id="splan"></div>
+  <div class="planbtns">
+    <button class="btn" id="supgrade" data-i18n="lic_enter">Enter key</button>
+    <button class="btn ghost" id="sopenadmin" data-i18n="adm_open">Admin panel</button>
+    <button class="btn ghost" id="sdeact" data-i18n="lic_deact">Remove the key from this PC</button>
+  </div>
+  <h3 data-i18n="set_lang">Language</h3>
+  <div class="chips" id="langs"></div>
+  <h3 data-i18n="qs_title">Quick switch shows</h3>
+  <div class="chips" id="qsmode"></div>
+  <button class="btn ghost" id="qspick" data-i18n="qs_choose">Choose accounts</button>
+  <div class="prolock" id="lockLay"><h3 data-i18n="lay_title">Interface</h3>
+  <div class="laygrid" id="laygrid"></div></div>
+  <div class="prolock" id="lockBg"><h3 data-i18n="bg_btn">Backgrounds</h3>
+  <button class="btn ghost bgopen" id="bgopen"><span id="bgcur"></span><b data-i18n="bg_btn">Backgrounds</b></button></div>
+  <h3 data-i18n="upd_btn">Check for updates</h3>
+  <div class="updrow"><span id="ver"></span><button class="btn ghost" id="updcheck" data-i18n="upd_btn">Check for updates</button></div>
+  <p class="about" id="updmsg"></p>
+  <button class="btn" id="updnow" style="display:none" data-i18n="upd_now">Update now</button>
+  <p class="about" data-i18n="set_about"></p>
+  <button class="btn" id="sclose" data-i18n="close">Close</button>
+</div></div>
+
+<div id="bmodal"><div class="pbox bbox">
+  <h2 data-i18n="bg_title">Choose a background</h2>
+  <div class="bggrid" id="bggrid"></div>
+  <input type="file" id="bgfile" accept="image/*" hidden>
+  <button class="btn" id="bclose" data-i18n="close">Close</button>
+</div></div>
+
+<div id="qmodal"><div class="pbox bbox">
+  <h2 data-i18n="qs_choose">Choose accounts</h2>
+  <div id="qlist"></div>
+  <button class="btn" id="qclose" data-i18n="close">Close</button>
+</div></div>
+
+<div id="lmodal"><div class="pbox lbox">
+  <i class="crown big"></i>
+  <h2 data-i18n="lic_title">Switchly Pro</h2>
+  <p class="about" data-i18n="lic_sub"></p>
+  <ul class="perks"><li data-i18n="perk1"></li><li data-i18n="perk2"></li><li data-i18n="perk3"></li><li data-i18n="perk4"></li></ul>
+  <h3 data-i18n="lic_machine">Your machine code</h3>
+  <div class="mc"><code id="lmc"></code><button class="btn ghost sm" id="lmcopy" data-i18n="lic_copy">Copy</button></div>
+  <textarea id="lkey" rows="3" spellcheck="false" data-i18n-ph="lic_key_ph" placeholder="Paste your key here"></textarea>
+  <div class="err" id="lerr"></div>
+  <div class="row2"><button class="btn" id="lgo" data-i18n="lic_activate">Activate</button><button class="btn ghost" id="lclose" data-i18n="close">Close</button></div>
+</div></div>
+
+<div id="umodal"><div class="pbox lbox">
+  <i class="updico"></i>
+  <h2 data-i18n="upd_new_title">New update available</h2>
+  <p class="about" id="utext"></p>
+  <div class="bar2" id="ubarw" style="display:none"><i id="ubar"></i></div>
+  <p class="about" id="uprog"></p>
+  <div class="row2"><button class="btn" id="ugo" data-i18n="upd_now">Update now</button><button class="btn ghost" id="ulater" data-i18n="upd_later">Later</button></div>
+</div></div>
+
+<div id="amodal"><div class="pbox lbox">
+  <i class="crown big"></i>
+  <h2 data-i18n="adm_title">Admin panel</h2>
+  <p class="about" data-i18n="adm_sub"></p>
+  <input id="amc" spellcheck="false" data-i18n-ph="adm_machine_ph" placeholder="Machine code">
+  <button class="btn" id="agen" data-i18n="adm_gen">Generate key</button>
+  <div class="err" id="aerr"></div>
+  <code id="aout" class="keyout"></code>
+  <button class="btn ghost sm" id="acopy" style="display:none" data-i18n="lic_copy">Copy</button>
+  <h3 data-i18n="adm_hist">Keys you made</h3>
+  <div id="ahist"></div>
+  <button class="btn ghost" id="aexp" style="display:none" data-i18n="adm_export">Export my sales report</button>
+  <div id="aexpbox" style="display:none"><p class="about" data-i18n="adm_export_hint"></p><textarea id="aexptxt" rows="4" readonly spellcheck="false"></textarea></div>
+  <button class="btn ghost" id="aclose" data-i18n="close">Close</button>
+</div></div>
+
+<div id="omodal"><div class="pbox lbox owner">
+  <i class="crown big"></i>
+  <h2 data-i18n="own_title">Owner panel</h2>
+  <div class="chips" id="otabs"><button class="chip on" data-tab="admins" data-i18n="own_tab_admins">Admins</button><button class="chip" data-tab="reports" data-i18n="own_tab_reports">Reports</button><button class="chip" data-tab="keys" data-i18n="own_tab_keys">Keys</button></div>
+  <div class="otab" data-tab="admins">
+    <input id="oname" maxlength="24" spellcheck="false" data-i18n-ph="own_name_ph" placeholder="Admin name">
+    <button class="btn" id="ocreate" data-i18n="own_create">Create admin key</button>
+    <div class="err" id="oerr"></div>
+    <code id="okeyout" class="keyout"></code>
+    <button class="btn ghost sm" id="okcopy" style="display:none" data-i18n="lic_copy">Copy</button>
+    <div id="oadmins"></div>
+  </div>
+  <div class="otab" data-tab="reports" style="display:none">
+    <textarea id="oimp" rows="5" spellcheck="false" data-i18n-ph="own_import_ph" placeholder="Paste the report"></textarea>
+    <button class="btn" id="oimport" data-i18n="own_import">Import report</button>
+    <div id="oimsg"></div>
+  </div>
+  <div class="otab" data-tab="keys" style="display:none">
+    <input id="omc" spellcheck="false" data-i18n-ph="adm_machine_ph" placeholder="Machine code">
+    <button class="btn" id="ogen" data-i18n="adm_gen">Generate key</button>
+    <div class="err" id="oerr2"></div>
+    <code id="oout" class="keyout"></code>
+    <button class="btn ghost sm" id="occopy" style="display:none" data-i18n="lic_copy">Copy</button>
+    <h3 data-i18n="adm_hist">Keys you made</h3>
+    <div id="ohist"></div>
+  </div>
+  <button class="btn ghost" id="oclose" data-i18n="close">Close</button>
+</div></div>
+
+<div id="unlock"></div>
+<div id="sparks"></div>
+
+<div id="sw"><div class="orbs"><i class="ring"></i><div class="core" id="swl"></div></div><p id="swtxt"></p></div>
+<div id="modal"><div class="box">
+  <h3 id="mt" data-i18n="save_title">Save current account</h3>
+  <p id="mp" data-i18n="save_desc">Log in to the platform first, then give this account a name.</p>
+  <input id="mi" maxlength="40" data-i18n-ph="save_ph" placeholder="Account name">
+  <div class="row"><button class="btn ghost" id="mc" data-i18n="cancel">Cancel</button><button class="btn" id="mo" data-i18n="save">Save</button></div>
+</div></div>
+<div id="updbar"></div>
+<div id="toasts"></div>
+<script type="module" src="/js/app.js"></script>
+</body></html>
