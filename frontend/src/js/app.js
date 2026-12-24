@@ -2,7 +2,7 @@ import { THEMES } from './themes.js';
 import { API } from './bridge.js';
 import LOGOS from './logos.js';
 import { initBackgrounds, applyBg } from './backgrounds.js';
-import { drawHome, LAYOUTS, chosenLayout, setLayout, qsConfig, setQsConfig, noteUsed, accKey } from './home.js';
+import { drawHome, LAYOUTS, OWNER_LAYOUTS, chosenLayout, setLayout, qsConfig, setQsConfig, noteUsed, accKey } from './home.js';
 import { lic, isPro, isOwner, ownerHello, refreshLicense, initLicense, openLicense, paintPlan } from './license.js';
 import { ago, t, accCount, friendly, applyStatic, setLang, getLang, LANGS } from './i18n.js';
 
@@ -265,12 +265,16 @@ const LAYICON={
  orbit:'<svg viewBox="0 0 100 54"><ellipse cx="50" cy="27" rx="42" ry="22" fill="none" stroke="currentColor" opacity=".4" stroke-dasharray="3 3"/><circle cx="50" cy="27" r="6" fill="currentColor"/><circle cx="14" cy="22" r="6" fill="currentColor" opacity=".6"/><circle cx="86" cy="22" r="6" fill="currentColor" opacity=".6"/><circle cx="50" cy="49" r="5" fill="currentColor" opacity=".6"/><circle cx="26" cy="9" r="3" fill="currentColor"/><circle cx="72" cy="8" r="3" fill="currentColor"/></svg>',
  bento:'<svg viewBox="0 0 100 54"><rect x="3" y="3" width="46" height="48" rx="6" fill="currentColor" opacity=".5"/><rect x="53" y="3" width="44" height="22" rx="6" fill="currentColor" opacity=".35"/><rect x="53" y="29" width="44" height="22" rx="6" fill="currentColor" opacity=".35"/></svg>',
  poster:'<svg viewBox="0 0 100 54"><rect x="3" y="3" width="14" height="48" rx="5" fill="currentColor" opacity=".35"/><rect x="21" y="3" width="34" height="48" rx="5" fill="currentColor" opacity=".6"/><rect x="59" y="3" width="17" height="48" rx="5" fill="currentColor" opacity=".35"/><rect x="80" y="3" width="17" height="48" rx="5" fill="currentColor" opacity=".35"/></svg>',
+ shelves:'<svg viewBox="0 0 100 54"><rect x="4" y="6" width="22" height="9" rx="3" fill="currentColor"/><rect x="30" y="4" width="16" height="13" rx="3" fill="currentColor" opacity=".5"/><rect x="50" y="4" width="16" height="13" rx="3" fill="currentColor" opacity=".5"/><rect x="70" y="4" width="16" height="13" rx="3" fill="currentColor" opacity=".3"/><rect x="4" y="24" width="22" height="9" rx="3" fill="currentColor"/><rect x="30" y="22" width="16" height="13" rx="3" fill="currentColor" opacity=".5"/><rect x="50" y="22" width="16" height="13" rx="3" fill="currentColor" opacity=".3"/><rect x="4" y="42" width="22" height="9" rx="3" fill="currentColor"/><rect x="30" y="40" width="16" height="12" rx="3" fill="currentColor" opacity=".5"/></svg>',
+ dock:'<svg viewBox="0 0 100 54"><rect x="14" y="6" width="22" height="26" rx="5" fill="currentColor" opacity=".45"/><rect x="39" y="3" width="22" height="30" rx="5" fill="currentColor"/><rect x="64" y="6" width="22" height="26" rx="5" fill="currentColor" opacity=".45"/><rect x="18" y="42" width="9" height="9" rx="3" fill="currentColor" opacity=".5"/><rect x="31" y="40" width="11" height="11" rx="3" fill="currentColor" opacity=".7"/><rect x="46" y="38" width="14" height="14" rx="4" fill="currentColor"/><rect x="64" y="40" width="11" height="11" rx="3" fill="currentColor" opacity=".7"/><rect x="79" y="42" width="9" height="9" rx="3" fill="currentColor" opacity=".5"/></svg>',
+ terminal:'<svg viewBox="0 0 100 54"><rect x="4" y="3" width="92" height="48" rx="6" fill="currentColor" opacity=".16"/><path d="M12 16l8 6-8 6" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round"/><rect x="26" y="26" width="30" height="4" rx="2" fill="currentColor"/><rect x="12" y="36" width="60" height="3" rx="1.5" fill="currentColor" opacity=".45"/><rect x="12" y="43" width="44" height="3" rx="1.5" fill="currentColor" opacity=".3"/></svg>',
+ royal:'<svg viewBox="0 0 100 54"><rect x="4" y="3" width="92" height="20" rx="7" fill="currentColor"/><path d="M16 16l4-8 5 5 5-7 5 7 5-5 4 8z" fill="#000" opacity=".35"/><rect x="4" y="28" width="28" height="23" rx="6" fill="currentColor" opacity=".5"/><rect x="36" y="28" width="28" height="23" rx="6" fill="currentColor" opacity=".5"/><rect x="68" y="28" width="28" height="23" rx="6" fill="currentColor" opacity=".5"/></svg>',
  sidebar:'<svg viewBox="0 0 100 54"><rect x="3" y="3" width="14" height="48" rx="6" fill="currentColor" opacity=".55"/><rect x="21" y="3" width="76" height="48" rx="6" fill="currentColor" opacity=".18"/><rect x="27" y="22" width="18" height="20" rx="4" fill="currentColor" opacity=".5"/><rect x="49" y="22" width="18" height="20" rx="4" fill="currentColor" opacity=".5"/><rect x="71" y="22" width="18" height="20" rx="4" fill="currentColor" opacity=".35"/><rect x="27" y="9" width="30" height="6" rx="3" fill="currentColor"/></svg>',
  halo:'<svg viewBox="0 0 100 54"><circle cx="50" cy="22" r="14" fill="currentColor"/><circle cx="50" cy="22" r="21" fill="none" stroke="currentColor" opacity=".4" stroke-dasharray="3 3"/><circle cx="26" cy="30" r="4" fill="currentColor" opacity=".6"/><circle cx="74" cy="30" r="4" fill="currentColor" opacity=".6"/><circle cx="50" cy="1.5" r="3" fill="currentColor" opacity=".6"/><rect x="26" y="46" width="8" height="6" rx="2" fill="currentColor" opacity=".4"/><rect x="38" y="46" width="8" height="6" rx="2" fill="currentColor" opacity=".7"/><rect x="50" y="46" width="8" height="6" rx="2" fill="currentColor" opacity=".4"/><rect x="62" y="46" width="8" height="6" rx="2" fill="currentColor" opacity=".4"/></svg>',
  classic:'<svg viewBox="0 0 100 54"><rect x="4" y="5" width="21" height="21" rx="3" fill="currentColor" opacity=".4"/><rect x="29" y="5" width="21" height="21" rx="3" fill="currentColor" opacity=".4"/><rect x="54" y="5" width="21" height="21" rx="3" fill="currentColor" opacity=".4"/><rect x="79" y="5" width="17" height="21" rx="3" fill="currentColor" opacity=".4"/><rect x="4" y="30" width="21" height="21" rx="3" fill="currentColor" opacity=".4"/><rect x="29" y="30" width="21" height="21" rx="3" fill="currentColor" opacity=".4"/></svg>'};
 function fillLayouts(){
   const g=$('#laygrid'); g.innerHTML='';
-  LAYOUTS.forEach(k=>{
+  LAYOUTS.filter(k=>!OWNER_LAYOUTS.includes(k)||isOwner()).forEach(k=>{
     const c=document.createElement('button'); c.className='layc'+(k===chosenLayout()?' on':'');
     c.innerHTML=LAYICON[k]+t('lay_n_'+k);
     c.onclick=()=>{ setLayout(k); fillLayouts(); buildTiles(); };
@@ -426,7 +430,11 @@ document.addEventListener('keydown',e=>{
   applyStatic(); applyTheme(null); await refreshLicense(); await loadHome(); buildTiles(); initBackgrounds(toast);
   initLicense(unlocked=>{ applyTheme(null); applyBg(); buildTiles(false); fillSettings(); refreshLicense().then(()=>fillSettings()); });
   paintPlan(); applyTheme(null); if(isOwner()) setTimeout(()=>ownerHello(false),600);
-  const sp=$('#sparks'); for(let i=0;i<26;i++){ const d=document.createElement('i'); d.style.cssText='left:'+(Math.random()*100)+'%;animation-duration:'+(9+Math.random()*10)+'s;animation-delay:'+(-Math.random()*14)+'s;transform:scale('+(.6+Math.random()*1.2)+')'; sp.appendChild(d); }
+  const sp=$('#sparks'); for(let i=0;i<10;i++){ const d=document.createElement('i'); d.style.cssText='left:'+(4+Math.random()*92)+'%;animation-duration:'+(11+Math.random()*10)+'s;animation-delay:'+(-Math.random()*16)+'s'; sp.appendChild(d); }
   try{ const v=await API.JustUpdated(); if(v) toast(t('upd_done',{v}),9000); }catch(e){}
   setTimeout(autoUpdate,2500);
 })();
+
+// when Switchly is minimised or in the background, stop every animation (saves CPU/GPU)
+(()=>{ const f=()=>document.documentElement.classList.toggle('idle',document.hidden||!document.hasFocus());
+  document.addEventListener('visibilitychange',f); addEventListener('blur',f); addEventListener('focus',f); f(); })();

@@ -1,16 +1,17 @@
 import { t, accCount, ago } from './i18n.js';
-import { isPro } from './license.js';
+import { isPro, isOwner } from './license.js';
 
 // Home-screen layouts. Each one draws the same data (platforms and the accounts
 // saved for them) differently. The choice is kept in localStorage.
-export const LAYOUTS=['quick','orbit','bento','poster','sidebar','halo','classic'];
+export const LAYOUTS=['quick','orbit','bento','poster','sidebar','halo','shelves','dock','terminal','royal','classic'];
+export const OWNER_LAYOUTS=['terminal','royal']; // only the owner key unlocks these
 const KEY='switchly-layout';
 // the layout the user chose; the free plan always gets Quick switch
 export function chosenLayout(){
   try{ const l=localStorage.getItem(KEY); if(LAYOUTS.includes(l)) return l; }catch(e){}
   return 'quick';
 }
-export function currentLayout(){ return isPro()?chosenLayout():'classic'; } // the free plan gets the Classic screen
+export function currentLayout(){ if(!isPro()) return 'classic'; const l=chosenLayout(); return OWNER_LAYOUTS.includes(l)&&!isOwner()?'quick':l; } // the free plan gets the Classic screen
 
 // ---- quick switch: which accounts appear in the top row ----
 const QSK='switchly-qs', RK='switchly-recent';
@@ -39,10 +40,11 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 export function drawHome(ctx){
   const L=currentLayout(), box=ctx.box;
   box.className='lay-'+L+(ctx.anim?'':' still');
+  document.documentElement.dataset.layout=L;
   box.innerHTML='';
   if(!ctx.plats.length) return false;
-  if(ctx.tint) ctx.tint(L==='sidebar'||L==='halo'?pickSel(ctx):null);
-  ({quick,orbit,bento,poster,sidebar,halo,classic}[L])(ctx);
+  if(ctx.tint) ctx.tint(L==='sidebar'||L==='halo'||L==='dock'?pickSel(ctx):null);
+  ({quick,orbit,bento,poster,sidebar,halo,shelves,dock,terminal,royal,classic}[L])(ctx);
   return true;
 }
 
@@ -237,4 +239,77 @@ function halo(ctx){
     b.onclick=()=>{ sel=p.name; draw(); }; dock.appendChild(b);
   });
   w.append(stage,dock); ctx.box.appendChild(w); draw();
+}
+
+// ---- shelves: one row per platform, its accounts sliding sideways (good with many accounts) ----
+function shelves(ctx){
+  const w=document.createElement('div'); w.className='shw';
+  ctx.plats.forEach((p,r)=>{
+    const th=ctx.theme(p.name), list=A(ctx,p), row=document.createElement('section');
+    row.className='shr'; row.style.cssText=vars(th)+';--i:'+r;
+    row.innerHTML='<header><button class="shh"><i class="logo-mask" style="--logo:'+ctx.logo(p.name)+'"></i><b>'+esc(dn(p.name))+'</b><small>'+accCount(list.length)+'</small></button></header>';
+    const strip=document.createElement('div'); strip.className='shs';
+    list.forEach((a,i)=>strip.appendChild(accCard(ctx,p,a,i)));
+    const add=document.createElement('button'); add.className='ac add'; add.innerHTML='<i class="av big">+</i><b>'+esc(t('lay_add').replace('+ ',''))+'</b>';
+    add.onclick=()=>ctx.open(p.name,add); strip.appendChild(add);
+    row.querySelector('.shh').onclick=()=>ctx.open(p.name,row.querySelector('.shh'));
+    row.appendChild(strip); w.appendChild(row);
+  });
+  ctx.box.appendChild(w);
+}
+
+// ---- dock: accounts as big cards in the middle, a magnifying dock of platforms below ----
+function dock(ctx){
+  const w=document.createElement('div'); w.className='dkw';
+  const stage=document.createElement('div'); stage.className='dks';
+  const bar=document.createElement('div'); bar.className='dkbar';
+  const draw=()=>{
+    const p=ctx.plats.find(x=>x.name===sel), th=ctx.theme(p.name), list=A(ctx,p);
+    w.style.cssText=vars(th); if(ctx.tint) ctx.tint(p.name);
+    bar.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.p===sel));
+    stage.innerHTML='<h2>'+esc(dn(p.name))+'</h2><p>'+accCount(list.length)+'</p>';
+    const row=document.createElement('div'); row.className='dkr';
+    list.forEach((a,i)=>row.appendChild(accCard(ctx,p,a,i)));
+    const add=document.createElement('button'); add.className='ac add'; add.innerHTML='<i class="av big">+</i><b>'+esc(t('lay_add').replace('+ ',''))+'</b>';
+    add.onclick=()=>ctx.open(p.name,add); row.appendChild(add);
+    stage.appendChild(row);
+    const o=document.createElement('button'); o.className='btn ghost sopen'; o.textContent=t('lay_open'); o.onclick=()=>ctx.open(p.name,o); stage.appendChild(o);
+  };
+  ctx.plats.forEach(p=>{
+    const b=document.createElement('button'); b.dataset.p=p.name; b.title=p.name; b.style.cssText=vars(ctx.theme(p.name));
+    b.innerHTML='<i class="logo-mask" style="--logo:'+ctx.logo(p.name)+'"></i>';
+    b.onclick=()=>{ sel=p.name; draw(); }; bar.appendChild(b);
+  });
+  w.append(stage,bar); ctx.box.appendChild(w); draw();
+}
+
+// ---- terminal (owner): a console listing every platform and account ----
+function terminal(ctx){
+  const w=document.createElement('div'); w.className='tmw';
+  w.innerHTML='<div class="tmh"><i></i><i></i><i></i><span>switchly@owner:~$ accounts --all</span></div>';
+  const body=document.createElement('div'); body.className='tmb';
+  ctx.plats.forEach((p,r)=>{
+    const th=ctx.theme(p.name), list=A(ctx,p), row=document.createElement('div');
+    row.className='tmr'; row.style.cssText=vars(th)+';--i:'+r;
+    const n=document.createElement('button'); n.className='tmn'; n.innerHTML='<i class="logo-mask" style="--logo:'+ctx.logo(p.name)+'"></i>'+esc(dn(p.name).toLowerCase().replace(/\s+/g,'-'))+' <small>('+list.length+')</small>';
+    n.onclick=()=>ctx.open(p.name,n); row.appendChild(n);
+    const l=document.createElement('div'); l.className='tml';
+    list.forEach(a=>{ const b=document.createElement('button'); b.className='tma'+(a.current?' on':'');
+      b.innerHTML=(a.current?'<b>●</b> ':'')+esc(a.name)+' <small>'+esc(ago(a.lastUsed,a.current))+'</small>'; b.onclick=()=>ctx.swap(p.name,a); l.appendChild(b); });
+    const add=document.createElement('button'); add.className='tma add'; add.textContent='+ new'; add.onclick=()=>ctx.open(p.name,add); l.appendChild(add);
+    row.appendChild(l); body.appendChild(row);
+  });
+  w.appendChild(body); ctx.box.appendChild(w);
+}
+
+// ---- royal (owner): your active account as a golden banner, platforms as glass cards ----
+function royal(ctx){
+  let cur=null, cp=null;
+  ctx.plats.forEach(p=>A(ctx,p).forEach(a=>{ if(a.current&&!cur){ cur=a; cp=p; } }));
+  const hero=document.createElement('div'); hero.className='ryh';
+  hero.innerHTML='<i class="ryc">&#9819;</i><div><small>'+esc(cur?t('lay_signed',{n:''}).replace(/\s*$/,''):t('lay_platforms'))+'</small><h2>'+esc(cur?cur.name:'Switchly')+'</h2><em>'+esc(cur?dn(cp.name):'')+'</em></div>';
+  ctx.box.appendChild(hero);
+  const g=document.createElement('div'); g.className='bgrid ryg';
+  ctx.plats.forEach((p,i)=>g.appendChild(card(ctx,p,i,'glass')));
+  ctx.box.appendChild(g);
 }

@@ -291,10 +291,16 @@ func (s *Service) OwnerAdmins() []AdminInfo {
 	return out
 }
 
-// OwnerRemoveAdmin deletes a reseller from this list.
+// OwnerRemoveAdmin deletes a reseller. With a control server the admin's key is
+// blocked first, so it stops working right away; if that fails nothing is removed.
 func (s *Service) OwnerRemoveAdmin(id string) string {
 	if s.ownerPriv() == nil {
 		return "badkey||"
+	}
+	if serverURL() != "" {
+		if e := s.OwnerBlock(id, true); e != "" {
+			return e
+		}
 	}
 	var keep []adminRec
 	for _, a := range loadAdmins() {
@@ -303,6 +309,9 @@ func (s *Service) OwnerRemoveAdmin(id string) string {
 		}
 	}
 	_ = writeJSON(adminsPath(), keep)
+	if serverURL() != "" {
+		s.syncOwnerServer()
+	}
 	return ""
 }
 

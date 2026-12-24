@@ -1,11 +1,12 @@
 import { t } from './i18n.js';
-import { isPro } from './license.js';
+import { isPro, isOwner } from './license.js';
 
 // Backgrounds. The free plan has one ("default"); Pro can pick any of these,
 // or use its own picture or video. Everything stays on this PC.
 const KEY='switchly-bg', MEDIA='switchly-bg-media';
-export const BGS=['default','aurora','space','grid','rain','lava','waves','media'];
-const label={default:'bg_default',aurora:'bg_aurora',space:'bg_space',grid:'bg_grid',rain:'bg_rain',lava:'bg_lava',waves:'bg_waves',media:'bg_media'};
+export const BGS=['default','aurora','space','grid','rain','lava','waves','fireflies','ripples','embers','crown','media'];
+const OWNER_BG=['embers','crown']; // only the owner key unlocks these
+const label={default:'bg_default',aurora:'bg_aurora',space:'bg_space',grid:'bg_grid',rain:'bg_rain',lava:'bg_lava',waves:'bg_waves',fireflies:'bg_fireflies',ripples:'bg_ripples',embers:'bg_embers',crown:'bg_crown',media:'bg_media'};
 
 const get=k=>{ try{ return localStorage.getItem(k); }catch(e){ return null; } };
 const set=(k,v)=>{ try{ if(v==null) localStorage.removeItem(k); else localStorage.setItem(k,v); return true; }catch(e){ return false; } };
@@ -22,6 +23,7 @@ async function mediaSource(){ if(mediaURL) return mediaURL; const b=await mediaG
 export function currentBg(){
   if(!isPro()) return 'default'; // more backgrounds are a Pro feature
   const b=get(KEY)||'aurora';
+  if(OWNER_BG.includes(b) && !isOwner()) return 'aurora';
   return BGS.includes(b) && (b!=='media' || get(MEDIA)) ? b : 'default';
 }
 
@@ -31,10 +33,11 @@ function rain(el,live){
   const w=c.width=live?Math.ceil(innerWidth/2):160, h=c.height=live?Math.ceil(innerHeight/2):100;
   c.style.cssText='position:absolute;inset:0;width:100%;height:100%';
   const x=c.getContext('2d'), size=live?14:10, cols=Math.ceil(w/size), drops=Array.from({length:cols},()=>Math.random()*h/size);
-  const col=(getComputedStyle(document.documentElement).getPropertyValue('--accent')||'#4fc3f7').trim();
+  const rs=getComputedStyle(document.documentElement); let col='#4fc3f7', ct=0;
   const chars='01アイウエオカキクケコサシスセソ';
   const draw=()=>{
     x.fillStyle='rgba(5,10,18,.14)'; x.fillRect(0,0,w,h);
+    if(!ct--){ ct=10; col=(rs.getPropertyValue('--accent')||'#4fc3f7').trim(); }
     x.fillStyle=col; x.font=size+'px monospace';
     drops.forEach((d,i)=>{ x.fillText(chars[Math.random()*chars.length|0],i*size,d*size); drops[i]=d*size>h&&Math.random()>.975?0:d+1; });
   };
@@ -59,6 +62,10 @@ export function buildArt(el,type,src,kind){
   else if(type==='rain'){ rain(el,el.id==='art'); }
   else if(type==='lava'){ add('l1'); add('l2'); add('l3'); add('l4'); }
   else if(type==='waves'){ add('w1'); add('w2'); add('w3'); }
+  else if(type==='fireflies'){ const n=el.id==='art'?22:10, r=Math.random; for(let k=0;k<n;k++) add('ff',`left:${(r()*100).toFixed(1)}%;top:${(r()*100).toFixed(1)}%;--s:${(.6+r()*1.1).toFixed(2)};--dx:${(r()*160-80).toFixed(0)}px;--dy:${(r()*160-80).toFixed(0)}px;animation-duration:${(9+r()*9).toFixed(1)}s,${(2.5+r()*3).toFixed(1)}s;animation-delay:${(-r()*12).toFixed(1)}s,${(-r()*4).toFixed(1)}s`); }
+  else if(type==='embers'){ add('em0'); const n=el.id==='art'?16:8, r=Math.random; for(let k=0;k<n;k++) add('em',`left:${(r()*100).toFixed(1)}%;--s:${(.5+r()*1.2).toFixed(2)};--dx:${(r()*120-60).toFixed(0)}px;animation-duration:${(6+r()*7).toFixed(1)}s;animation-delay:${(-r()*12).toFixed(1)}s`); }
+  else if(type==='crown'){ add('cr1'); add('cr2'); const n=el.id==='art'?18:8, r=Math.random; for(let k=0;k<n;k++) add('cs',`left:${(r()*100).toFixed(1)}%;top:${(r()*100).toFixed(1)}%;animation-delay:${(-r()*5).toFixed(1)}s`); }
+  else if(type==='ripples'){ add('rp'); add('rp rp2'); add('rp rp3'); add('rp rp4'); }
   else if(type==='media' && src){
     if(kind==='video'){
       const v=document.createElement('video'); v.src=src; v.muted=true; v.loop=true; v.playsInline=true; v.preload='auto';
@@ -111,6 +118,7 @@ export function initBackgrounds(toast){
     let src=null; if(hasMedia){ try{ src=await mediaSource(); }catch(e){} }
     for(const ty of BGS){
       if(ty==='media' && !hasMedia) continue;
+      if(OWNER_BG.includes(ty) && !isOwner()) continue;
       const b=document.createElement('button'); b.className='bgc'+(ty===cur?' on':''); b.dataset.bg=ty;
       const art=document.createElement('div'); art.className='art'; buildArt(art,ty,src,get(MEDIA)); b.appendChild(art);
       const l=document.createElement('span'); l.className='lbl'; l.textContent=t(label[ty]); b.appendChild(l);

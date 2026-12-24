@@ -5,4 +5,9 @@ compatibility_date = "2025-01-01"
 # After "npx wrangler kv namespace create SW", paste the id it prints here:
 [[kv_namespaces]]
 binding = "SW"
-id = "PUT_YOUR_KV_ID_HERE"
+id = "162a158bae7648f898344c7f4964300c"
+
+[[rules]]
+type = "Text"
+globs = ["**/*.html"]
+fallthrough = true

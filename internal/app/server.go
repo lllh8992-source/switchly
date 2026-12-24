@@ -120,6 +120,30 @@ func (s *Service) syncOwnerServer() {
 		list = append(list, adm{a.ID, a.Name, a.Created})
 	}
 	b, _ := json.Marshal(list)
+	// admins deleted on the website disappear from the app too
+	if out, ok := ownerCall(priv, "GET", "/api/owner/removed", nil); ok {
+		var gone []string
+		if json.Unmarshal(out, &gone) == nil && len(gone) > 0 {
+			drop := map[string]bool{}
+			for _, id := range gone {
+				drop[id] = true
+			}
+			var keep []adminRec
+			for _, a := range loadAdmins() {
+				if !drop[a.ID] {
+					keep = append(keep, a)
+				}
+			}
+			if len(keep) != len(list) {
+				_ = writeJSON(adminsPath(), keep)
+				list = list[:0]
+				for _, a := range keep {
+					list = append(list, adm{a.ID, a.Name, a.Created})
+				}
+				b, _ = json.Marshal(list)
+			}
+		}
+	}
 	ownerCall(priv, "POST", "/api/owner/admins", b)
 	if out, ok := ownerCall(priv, "GET", "/api/owner/reports", nil); ok {
 		var rs []string

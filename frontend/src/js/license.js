@@ -98,7 +98,7 @@ async function renderAdmins(){
     sy.onclick=async()=>{ sy.disabled=true; sy.textContent='…'; try{ await API.OwnerSync(); }catch(e){} renderAdmins(); };
     box.appendChild(sy);
   }
-  if(!list.length){ box.innerHTML='<p class="about">'+esc(t('own_none'))+'</p>'; return; }
+  if(!list.length){ box.insertAdjacentHTML('beforeend','<p class="about">'+esc(t('own_none'))+'</p>'); return; }
   list.forEach(a=>{
     const sales=a.sales||[], card=document.createElement('div'); card.className='acard';
     card.innerHTML='<div class="ahead"><div class="aname"><i class="crown"></i><b>'+esc(a.name)+'</b><small>'+esc(a.id)+'</small></div>'+
@@ -108,7 +108,7 @@ async function renderAdmins(){
     const k=document.createElement('button'); k.className='btn ghost sm'; k.textContent=t('own_showkey')+' · '+t('lic_copy'); k.onclick=()=>copy(a.key,k);
     const tg=document.createElement('button'); tg.className='btn ghost sm'; tg.textContent='▾'; tg.style.flex='0 0 44px';
     const rm=document.createElement('button'); rm.className='btn ghost sm danger'; rm.textContent=t('own_remove');
-    rm.onclick=async()=>{ await API.OwnerRemoveAdmin(a.id); renderAdmins(); };
+    rm.onclick=async()=>{ if(!confirm(t('own_confirm_rm',{n:a.name}))) return; rm.disabled=true; let e=''; try{ e=await API.OwnerRemoveAdmin(a.id); }catch(x){ e=String(x); } if(e) alert(friendly(e)); renderAdmins(); };
     row.append(k,tg);
     if(srv){
       const isB=blk.includes(a.id);
