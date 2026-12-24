@@ -4,9 +4,9 @@ import { isPro, isOwner } from './license.js';
 // Backgrounds. The free plan has one ("default"); Pro can pick any of these,
 // or use its own picture or video. Everything stays on this PC.
 const KEY='switchly-bg', MEDIA='switchly-bg-media';
-export const BGS=['default','aurora','space','grid','rain','lava','waves','fireflies','ripples','embers','crown','media'];
+export const BGS=['default','aurora','space','grid','rain','lava','waves','fireflies','ripples','galaxy','mesh','embers','crown','media'];
 const OWNER_BG=['embers','crown']; // only the owner key unlocks these
-const label={default:'bg_default',aurora:'bg_aurora',space:'bg_space',grid:'bg_grid',rain:'bg_rain',lava:'bg_lava',waves:'bg_waves',fireflies:'bg_fireflies',ripples:'bg_ripples',embers:'bg_embers',crown:'bg_crown',media:'bg_media'};
+const label={default:'bg_default',aurora:'bg_aurora',space:'bg_space',grid:'bg_grid',rain:'bg_rain',lava:'bg_lava',waves:'bg_waves',fireflies:'bg_fireflies',ripples:'bg_ripples',embers:'bg_embers',galaxy:'bg_galaxy',mesh:'bg_mesh',crown:'bg_crown',media:'bg_media'};
 
 const get=k=>{ try{ return localStorage.getItem(k); }catch(e){ return null; } };
 const set=(k,v)=>{ try{ if(v==null) localStorage.removeItem(k); else localStorage.setItem(k,v); return true; }catch(e){ return false; } };
@@ -63,6 +63,8 @@ export function buildArt(el,type,src,kind){
   else if(type==='lava'){ add('l1'); add('l2'); add('l3'); add('l4'); }
   else if(type==='waves'){ add('w1'); add('w2'); add('w3'); }
   else if(type==='fireflies'){ const n=el.id==='art'?22:10, r=Math.random; for(let k=0;k<n;k++) add('ff',`left:${(r()*100).toFixed(1)}%;top:${(r()*100).toFixed(1)}%;--s:${(.6+r()*1.1).toFixed(2)};--dx:${(r()*160-80).toFixed(0)}px;--dy:${(r()*160-80).toFixed(0)}px;animation-duration:${(9+r()*9).toFixed(1)}s,${(2.5+r()*3).toFixed(1)}s;animation-delay:${(-r()*12).toFixed(1)}s,${(-r()*4).toFixed(1)}s`); }
+  else if(type==='galaxy'){ add('gx1'); add('gx2'); add('gx3'); const n=el.id==='art'?40:16, r=Math.random; for(let k=0;k<n;k++) add('gs',`left:${(r()*100).toFixed(1)}%;top:${(r()*100).toFixed(1)}%;animation-delay:${(-r()*6).toFixed(1)}s;--z:${(1+r()*2).toFixed(1)}px`); }
+  else if(type==='mesh'){ add('ms1'); add('ms2'); add('ms3'); add('ms4'); }
   else if(type==='embers'){ add('em0'); const n=el.id==='art'?16:8, r=Math.random; for(let k=0;k<n;k++) add('em',`left:${(r()*100).toFixed(1)}%;--s:${(.5+r()*1.2).toFixed(2)};--dx:${(r()*120-60).toFixed(0)}px;animation-duration:${(6+r()*7).toFixed(1)}s;animation-delay:${(-r()*12).toFixed(1)}s`); }
   else if(type==='crown'){ add('cr1'); add('cr2'); const n=el.id==='art'?18:8, r=Math.random; for(let k=0;k<n;k++) add('cs',`left:${(r()*100).toFixed(1)}%;top:${(r()*100).toFixed(1)}%;animation-delay:${(-r()*5).toFixed(1)}s`); }
   else if(type==='ripples'){ add('rp'); add('rp rp2'); add('rp rp3'); add('rp rp4'); }

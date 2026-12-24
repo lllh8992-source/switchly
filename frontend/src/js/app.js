@@ -13,8 +13,9 @@ const state={platforms:[],cur:null,accounts:[],q:'',keep:null,adding:null,home:{
 function theme(n){ return THEMES[n]||{c1:"#0d1220",c2:"#1b2440",accent:"#7c8cff",glow:"#9aa6ff",glyph:(n||"?")[0]}; }
 
 // Retarget every colour variable. CSS transitions make the page cross-fade.
-function applyTheme(n){
-  const t=n?theme(n):isOwner()?{c1:"#1c060a",c2:"#52101a",accent:"#ff4d5e",glow:"#ffb3ba"}:{c1:"#071426",c2:"#0e2f4d",accent:"#4fc3f7",glow:"#9fe3ff"};
+function applyTheme(n,home){
+  // the owner keeps the red look on the home screen and dialogs; a platform's own screen keeps its colours
+  const t=isOwner()&&(home||!n)?{c1:"#1c060a",c2:"#52101a",accent:"#ff4d5e",glow:"#ffb3ba"}:n?theme(n):{c1:"#071426",c2:"#0e2f4d",accent:"#4fc3f7",glow:"#9fe3ff"};
   root.style.setProperty('--c1',t.c1); root.style.setProperty('--c2',t.c2);
   root.style.setProperty('--accent',t.accent); root.style.setProperty('--glow',t.glow);
 }
@@ -40,7 +41,7 @@ function buildTiles(anim){
   const q=$('#pq').value.trim().toLowerCase();
   const vis=state.platforms.filter(p=>p.enabled!==false && p.name.toLowerCase().includes(q));
   if(!vis.length){ box.className=''; box.innerHTML='<div class="none">'+(q?t('plat_nomatch',{q:esc(q)}):t('plat_none'))+'</div>'; return; }
-  drawHome({box,plats:vis,accs:state.home,theme,logo:logoUrl,open:choose,swap:homeSwitch,tint:n=>applyTheme(n),anim:anim!==false});
+  drawHome({box,plats:vis,accs:state.home,theme,logo:logoUrl,open:choose,swap:homeSwitch,tint:n=>applyTheme(n,true),anim:anim!==false});
 }
 
 // accounts of every platform, for the home screen (quick switching)
@@ -152,13 +153,15 @@ function info(){
     el.innerHTML='<div class="name">&nbsp;</div>'+add;
   }else{
     const a=it.acc;
-    el.innerHTML='<div class="name">'+esc(a.name)+'</div><div class="note">'+(a.note?esc(a.note):(a.current?t('signed_in'):'&nbsp;'))+'</div>'+
-      '<div class="actions"><button class="btn" id="isw">'+t('switch_btn')+'</button><button class="btn ghost danger" id="idel">'+t('remove')+'</button></div>'+
+    const last=a.lastUsed||a.current?t('last_opened')+': '+ago(a.lastUsed,a.current):t('ago_never');
+    el.innerHTML='<div class="name">'+esc(a.name)+'</div><div class="note">'+(a.note?esc(a.note):(a.current?t('signed_in'):'&nbsp;'))+'</div><div class="lastu">'+esc(last)+'</div>'+
+      '<div class="actions"><button class="btn" id="isw">'+t('switch_btn')+'</button><button class="btn ghost" id="iren">'+t('rename')+'</button><button class="btn ghost danger" id="idel">'+t('remove')+'</button></div>'+
       add+dots();
-    $('#isw').onclick=()=>doSwitch(a); $('#idel').onclick=()=>doDelete(a); $('#iren').onclick=()=>doRename(a);
+    const on=(id,f)=>{ const e=$(id); if(e) e.onclick=f; };
+    on('#isw',()=>doSwitch(a)); on('#idel',()=>doDelete(a)); on('#iren',()=>doRename(a));
   }
   if(adding){ $('#isave').onclick=ask; $('#icancel').onclick=()=>{ state.adding=null; info(); }; }
-  else $('#iadd').onclick=beginAdd;
+  else { const e=$('#iadd'); if(e) e.onclick=beginAdd; }
 }
 const dots=()=>'<div id="dots">'+items.map((_,i)=>'<i class="'+(i===idx?'on':'')+'"></i>').join('')+'</div>';
 
@@ -267,6 +270,9 @@ const LAYICON={
  poster:'<svg viewBox="0 0 100 54"><rect x="3" y="3" width="14" height="48" rx="5" fill="currentColor" opacity=".35"/><rect x="21" y="3" width="34" height="48" rx="5" fill="currentColor" opacity=".6"/><rect x="59" y="3" width="17" height="48" rx="5" fill="currentColor" opacity=".35"/><rect x="80" y="3" width="17" height="48" rx="5" fill="currentColor" opacity=".35"/></svg>',
  shelves:'<svg viewBox="0 0 100 54"><rect x="4" y="6" width="22" height="9" rx="3" fill="currentColor"/><rect x="30" y="4" width="16" height="13" rx="3" fill="currentColor" opacity=".5"/><rect x="50" y="4" width="16" height="13" rx="3" fill="currentColor" opacity=".5"/><rect x="70" y="4" width="16" height="13" rx="3" fill="currentColor" opacity=".3"/><rect x="4" y="24" width="22" height="9" rx="3" fill="currentColor"/><rect x="30" y="22" width="16" height="13" rx="3" fill="currentColor" opacity=".5"/><rect x="50" y="22" width="16" height="13" rx="3" fill="currentColor" opacity=".3"/><rect x="4" y="42" width="22" height="9" rx="3" fill="currentColor"/><rect x="30" y="40" width="16" height="12" rx="3" fill="currentColor" opacity=".5"/></svg>',
  dock:'<svg viewBox="0 0 100 54"><rect x="14" y="6" width="22" height="26" rx="5" fill="currentColor" opacity=".45"/><rect x="39" y="3" width="22" height="30" rx="5" fill="currentColor"/><rect x="64" y="6" width="22" height="26" rx="5" fill="currentColor" opacity=".45"/><rect x="18" y="42" width="9" height="9" rx="3" fill="currentColor" opacity=".5"/><rect x="31" y="40" width="11" height="11" rx="3" fill="currentColor" opacity=".7"/><rect x="46" y="38" width="14" height="14" rx="4" fill="currentColor"/><rect x="64" y="40" width="11" height="11" rx="3" fill="currentColor" opacity=".7"/><rect x="79" y="42" width="9" height="9" rx="3" fill="currentColor" opacity=".5"/></svg>',
+ hex:'<svg viewBox="0 0 100 54"><g fill="currentColor"><path d="M22 4l10 6v12l-10 6-10-6V10z" opacity=".55"/><path d="M42 4l10 6v12l-10 6-10-6V10z"/><path d="M62 4l10 6v12l-10 6-10-6V10z" opacity=".55"/><path d="M32 26l10 6v12l-10 6-10-6V32z"/><path d="M52 26l10 6v12l-10 6-10-6V32z" opacity=".55"/><path d="M72 26l10 6v12l-10 6-10-6V32z" opacity=".35"/></g></svg>',
+ spotlight:'<svg viewBox="0 0 100 54"><rect x="10" y="4" width="80" height="14" rx="7" fill="currentColor" opacity=".7"/><circle cx="20" cy="11" r="3.5" fill="none" stroke="#000" stroke-width="1.6" opacity=".5"/><rect x="14" y="22" width="72" height="8" rx="4" fill="currentColor"/><rect x="14" y="33" width="72" height="8" rx="4" fill="currentColor" opacity=".45"/><rect x="14" y="44" width="72" height="7" rx="3.5" fill="currentColor" opacity=".25"/></svg>',
+ wallet:'<svg viewBox="0 0 100 54"><rect x="8" y="3" width="84" height="18" rx="7" fill="currentColor" opacity=".3"/><rect x="8" y="11" width="84" height="18" rx="7" fill="currentColor" opacity=".55"/><rect x="8" y="19" width="84" height="18" rx="7" fill="currentColor" opacity=".8"/><rect x="8" y="27" width="84" height="24" rx="7" fill="currentColor"/></svg>',
  terminal:'<svg viewBox="0 0 100 54"><rect x="4" y="3" width="92" height="48" rx="6" fill="currentColor" opacity=".16"/><path d="M12 16l8 6-8 6" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round"/><rect x="26" y="26" width="30" height="4" rx="2" fill="currentColor"/><rect x="12" y="36" width="60" height="3" rx="1.5" fill="currentColor" opacity=".45"/><rect x="12" y="43" width="44" height="3" rx="1.5" fill="currentColor" opacity=".3"/></svg>',
  royal:'<svg viewBox="0 0 100 54"><rect x="4" y="3" width="92" height="20" rx="7" fill="currentColor"/><path d="M16 16l4-8 5 5 5-7 5 7 5-5 4 8z" fill="#000" opacity=".35"/><rect x="4" y="28" width="28" height="23" rx="6" fill="currentColor" opacity=".5"/><rect x="36" y="28" width="28" height="23" rx="6" fill="currentColor" opacity=".5"/><rect x="68" y="28" width="28" height="23" rx="6" fill="currentColor" opacity=".5"/></svg>',
  sidebar:'<svg viewBox="0 0 100 54"><rect x="3" y="3" width="14" height="48" rx="6" fill="currentColor" opacity=".55"/><rect x="21" y="3" width="76" height="48" rx="6" fill="currentColor" opacity=".18"/><rect x="27" y="22" width="18" height="20" rx="4" fill="currentColor" opacity=".5"/><rect x="49" y="22" width="18" height="20" rx="4" fill="currentColor" opacity=".5"/><rect x="71" y="22" width="18" height="20" rx="4" fill="currentColor" opacity=".35"/><rect x="27" y="9" width="30" height="6" rx="3" fill="currentColor"/></svg>',
@@ -284,6 +290,18 @@ function fillLayouts(){
 const limitCheck=err=>{ if(String(err).startsWith('limit|')) setTimeout(openLicense,600); };
 
 // ---- quick switch settings ----
+// ---- animation level: Lite turns off the constant background motion (best for older PCs) ----
+const perfMode=()=>{ try{ const v=localStorage.getItem('switchly-perf'); if(v) return v; }catch(e){} return (navigator.hardwareConcurrency||8)<=4?'lite':'full'; };
+function applyPerf(){ document.documentElement.classList.toggle('lite',perfMode()==='lite'); }
+function fillPerf(){
+  const box=$('#perf'); if(!box) return; box.textContent='';
+  [['full','perf_full'],['lite','perf_lite']].forEach(([k,lbl])=>{
+    const c=document.createElement('button'); c.className='chip'+(perfMode()===k?' on':''); c.textContent=t(lbl);
+    c.onclick=()=>{ try{ localStorage.setItem('switchly-perf',k); }catch(e){} applyPerf(); fillPerf(); };
+    box.appendChild(c);
+  });
+}
+applyPerf();
 function fillQs(){
   const cfg=qsConfig(), box=$('#qsmode'); box.innerHTML='';
   [['recent','qs_recent'],['pick','qs_pick']].forEach(([m,k])=>{
@@ -318,6 +336,7 @@ $('#supgrade').onclick=openLicense;
 ['#lockLay','#lockBg'].forEach(id=>$(id).addEventListener('click',e=>{ if($(id).classList.contains('locked')){ e.stopPropagation(); openLicense(); } }));
 
 function fillSettings(){
+  fillPerf();
   fillLayouts(); fillQs(); paintPlan();
   const box=$('#langs'); box.innerHTML='';
   Object.entries(LANGS).forEach(([k,name])=>{

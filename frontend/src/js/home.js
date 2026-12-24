@@ -3,7 +3,7 @@ import { isPro, isOwner } from './license.js';
 
 // Home-screen layouts. Each one draws the same data (platforms and the accounts
 // saved for them) differently. The choice is kept in localStorage.
-export const LAYOUTS=['quick','orbit','bento','poster','sidebar','halo','shelves','dock','terminal','royal','classic'];
+export const LAYOUTS=['quick','orbit','bento','poster','sidebar','halo','shelves','dock','hex','spotlight','wallet','terminal','royal','classic'];
 export const OWNER_LAYOUTS=['terminal','royal']; // only the owner key unlocks these
 const KEY='switchly-layout';
 // the layout the user chose; the free plan always gets Quick switch
@@ -44,7 +44,7 @@ export function drawHome(ctx){
   box.innerHTML='';
   if(!ctx.plats.length) return false;
   if(ctx.tint) ctx.tint(L==='sidebar'||L==='halo'||L==='dock'?pickSel(ctx):null);
-  ({quick,orbit,bento,poster,sidebar,halo,shelves,dock,terminal,royal,classic}[L])(ctx);
+  ({quick,orbit,bento,poster,sidebar,halo,shelves,dock,hex,spotlight,wallet,terminal,royal,classic}[L])(ctx);
   return true;
 }
 
@@ -312,4 +312,71 @@ function royal(ctx){
   const g=document.createElement('div'); g.className='bgrid ryg';
   ctx.plats.forEach((p,i)=>g.appendChild(card(ctx,p,i,'glass')));
   ctx.box.appendChild(g);
+}
+
+// ---- hex: a honeycomb of platforms ----
+function hex(ctx){
+  const w=document.createElement('div'); w.className='hxw';
+  const per=Math.max(2,Math.min(6,Math.floor((ctx.box.clientWidth||900)/168)));
+  let i=0,row=0;
+  while(i<ctx.plats.length){
+    const n=row%2?per-1:per, r=document.createElement('div'); r.className='hxr';
+    ctx.plats.slice(i,i+n).forEach((p,k)=>{
+      const th=ctx.theme(p.name), list=A(ctx,p), cur=list.find(a=>a.current);
+      const b=document.createElement('button'); b.className='hx'+(cur?' live':''); b.style.cssText=vars(th)+';--i:'+(i+k);
+      b.innerHTML='<span class="hxi"><i class="logo-mask" style="--logo:'+ctx.logo(p.name)+'"></i><b>'+esc(dn(p.name))+'</b><small>'+(cur?esc(cur.name):accCount(list.length))+'</small></span>';
+      b.onclick=()=>ctx.open(p.name,b); r.appendChild(b);
+    });
+    w.appendChild(r); i+=n; row++;
+  }
+  ctx.box.appendChild(w);
+}
+
+// ---- spotlight: type a name, press Enter, you are switched ----
+function spotlight(ctx){
+  const all=[]; ctx.plats.forEach(p=>A(ctx,p).forEach(a=>all.push({p,a})));
+  all.sort((x,y)=>(y.a.current-x.a.current)||((y.a.lastUsed||0)-(x.a.lastUsed||0)));
+  const w=document.createElement('div'); w.className='spw';
+  w.innerHTML='<div class="spb"><i class="spi">&#9906;</i><input id="spq" autocomplete="off" spellcheck="false" placeholder="'+esc(t('sp_ph'))+'"></div><div class="spl"></div><div class="spc"></div>';
+  const list=w.querySelector('.spl'), q=w.querySelector('#spq'), chips=w.querySelector('.spc');
+  let sel=0, shown=[];
+  const draw=()=>{
+    const s=q.value.trim().toLowerCase();
+    shown=(s?all.filter(x=>(x.a.name+' '+x.p.name).toLowerCase().includes(s)):all).slice(0,8);
+    sel=Math.min(sel,Math.max(0,shown.length-1)); list.innerHTML='';
+    if(!shown.length){ list.innerHTML='<div class="spe">'+esc(t('sp_none'))+'</div>'; return; }
+    shown.forEach((x,k)=>{
+      const th=ctx.theme(x.p.name), b=document.createElement('button'); b.className='spr'+(k===sel?' on':''); b.style.cssText=vars(th);
+      b.innerHTML='<i class="av">'+av(x.a)+'</i><span><b>'+esc(x.a.name)+'</b><small>'+esc(dn(x.p.name))+' · '+esc(ago(x.a.lastUsed,x.a.current))+'</small></span>'+(x.a.current?'<em>'+esct('active')+'</em>':'<kbd>&#8629;</kbd>');
+      b.onclick=()=>ctx.swap(x.p.name,x.a); b.onmouseenter=()=>{ sel=k; list.querySelectorAll('.spr').forEach((e,j)=>e.classList.toggle('on',j===k)); };
+      list.appendChild(b);
+    });
+  };
+  q.oninput=()=>{ sel=0; draw(); };
+  q.onkeydown=e=>{
+    if(e.key==='ArrowDown'){ sel=Math.min(sel+1,shown.length-1); draw(); e.preventDefault(); }
+    else if(e.key==='ArrowUp'){ sel=Math.max(sel-1,0); draw(); e.preventDefault(); }
+    else if(e.key==='Enter'&&shown[sel]) ctx.swap(shown[sel].p.name,shown[sel].a);
+  };
+  ctx.plats.forEach(p=>{ const th=ctx.theme(p.name), c=document.createElement('button'); c.className='spch'; c.style.cssText=vars(th);
+    c.innerHTML='<i class="logo-mask" style="--logo:'+ctx.logo(p.name)+'"></i>'+esc(dn(p.name)); c.onclick=()=>ctx.open(p.name,c); chips.appendChild(c); });
+  ctx.box.appendChild(w); draw(); setTimeout(()=>{ try{ q.focus(); }catch(e){} },80);
+}
+
+// ---- wallet: platforms are stacked cards, tap one to open its accounts ----
+function wallet(ctx){
+  const w=document.createElement('div'); w.className='wlw';
+  ctx.plats.forEach((p,i)=>{
+    const th=ctx.theme(p.name), list=A(ctx,p), c=document.createElement('div');
+    c.className='wl'; c.style.cssText=vars(th)+';--i:'+i+';z-index:'+(i+1);
+    c.innerHTML='<div class="wlh"><i class="logo-mask" style="--logo:'+ctx.logo(p.name)+'"></i><b>'+esc(dn(p.name))+'</b><small>'+accCount(list.length)+'</small></div>';
+    const body=document.createElement('div'); body.className='wla';
+    list.forEach((a,k)=>{ const b=document.createElement('button'); b.className='wlc'+(a.current?' on':''); b.innerHTML='<i class="av">'+av(a)+'</i><b>'+esc(a.name)+'</b><small>'+esc(ago(a.lastUsed,a.current))+'</small>'; b.onclick=e=>{ e.stopPropagation(); ctx.swap(p.name,a); }; body.appendChild(b); });
+    const add=document.createElement('button'); add.className='wlc add'; add.innerHTML='<i class="av">+</i><b>'+esc(t('lay_add').replace('+ ',''))+'</b>'; add.onclick=e=>{ e.stopPropagation(); ctx.open(p.name,add); }; body.appendChild(add);
+    const all=document.createElement('button'); all.className='wlo'; all.textContent=t('lay_open'); all.onclick=e=>{ e.stopPropagation(); ctx.open(p.name,all); }; body.appendChild(all);
+    c.appendChild(body);
+    c.onclick=()=>{ const was=c.classList.contains('open'); w.querySelectorAll('.wl.open').forEach(x=>x.classList.remove('open')); if(!was) c.classList.add('open'); };
+    w.appendChild(c);
+  });
+  ctx.box.appendChild(w);
 }

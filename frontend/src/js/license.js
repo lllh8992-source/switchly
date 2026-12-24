@@ -98,10 +98,12 @@ async function renderAdmins(){
     sy.onclick=async()=>{ sy.disabled=true; sy.textContent='…'; try{ await API.OwnerSync(); }catch(e){} renderAdmins(); };
     box.appendChild(sy);
   }
+  const total=list.reduce((n,a)=>n+(a.sales||[]).length,0);
+  box.insertAdjacentHTML('beforeend','<div class="ostats"><div><b>'+list.length+'</b><small>'+esc(t('own_st_admins'))+'</small></div><div><b>'+total+'</b><small>'+esc(t('own_st_keys'))+'</small></div><div><b>'+blk.filter(x=>list.some(a=>a.id===x)).length+'</b><small>'+esc(t('own_st_blocked'))+'</small></div></div>');
   if(!list.length){ box.insertAdjacentHTML('beforeend','<p class="about">'+esc(t('own_none'))+'</p>'); return; }
   list.forEach(a=>{
     const sales=a.sales||[], card=document.createElement('div'); card.className='acard';
-    card.innerHTML='<div class="ahead"><div class="aname"><i class="crown"></i><b>'+esc(a.name)+'</b><small>'+esc(a.id)+'</small></div>'+
+    card.innerHTML='<div class="ahead"><div class="aname"><i class="oav">'+esc((a.name||'?')[0].toUpperCase())+'</i><span><b>'+esc(a.name)+'</b><small>'+esc(a.id)+'</small></span><u class="ost '+(blk.includes(a.id)?'bad">'+esc(t('own_st_off')):'ok">'+esc(t('own_st_on')))+'</u></div>'+
       '<div class="astat"><span class="big">'+sales.length+'</span><small>'+esc(t('own_sold',{n:sales.length}).replace(String(sales.length),'').trim()||'')+'</small></div></div>'+
       '<div class="ameta">'+(sales.length?esc(t('own_last',{d:sales[0].date})):esc(t('own_nosales')))+'</div>';
     const row=document.createElement('div'); row.className='row2';
