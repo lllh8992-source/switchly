@@ -66,6 +66,7 @@ async function homeSwitch(platform,a){
 }
 
 function show(id){
+  const h=document.documentElement; h.classList.add('sw'); clearTimeout(show._t); show._t=setTimeout(()=>h.classList.remove('sw'),900);
   document.querySelectorAll('.screen').forEach(x=>x.classList.toggle('on',x.id===id));
 }
 
@@ -106,7 +107,7 @@ function render(){
   items.forEach((it,i)=>{
     const d=document.createElement('button'); d.className='disc'; d.dataset.i=i;
     const hub=esc((it.acc.name[0]||'?').toUpperCase());
-    d.innerHTML='<div class="cd"><div class="hub">'+hub+'</div></div>'+
+    d.innerHTML='<div class="cd"><div class="hub">'+hub+'</div></div><span class="dn">'+esc(it.acc.name)+'</span>'+
       (it.acc.current?'<span class="badge">'+t('active')+'</span>':'')+'<i class="refl"></i>';
     d.onclick=()=>{ if(i!==idx) go(i); };
     box.appendChild(d);
@@ -122,6 +123,7 @@ function render(){
 const STYLES={
   orb: {gap:250,step:130,z:60, rot:0, center:1.28,fall:.22},
   card:{gap:300,step:140,z:160,rot:46,center:1.08,fall:.18},
+  grid:{static:1}, list:{static:1},
 };
 let style='orb';   // 'disc' (removed) migrates to orbs automatically
 try{ const s=localStorage.getItem('switchly-style'); if(STYLES[s]) style=s; }catch(e){}
@@ -130,7 +132,15 @@ function layout(){
   const L=STYLES[style];
   $('#discs').className='m-'+style;
   document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on',b.dataset.m===style));
+  const stat=!!L.static; $('#stagebox').classList.toggle('static',stat);
+  if(stat){
+    document.querySelectorAll('.disc').forEach(d=>{ d.style.cssText=''; d.classList.toggle('sel',+d.dataset.i===idx); });
+    $('#prev').style.visibility='hidden'; $('#next').style.visibility='hidden';
+    const s=document.querySelector('.disc.sel'); if(s&&s.scrollIntoView) s.scrollIntoView({block:'nearest'});
+    return;
+  }
   document.querySelectorAll('.disc').forEach(d=>{
+    d.classList.remove('sel');
     const o=+d.dataset.i-idx, a=Math.abs(o), s=Math.sign(o);
     const x=o===0?0:s*(L.gap+(a-1)*L.step);
     d.style.transform='translateX('+x+'px) translateZ('+(-a*L.z)+'px) rotateY('+(-s*Math.min(a,2)*L.rot)+'deg) scale('+(o===0?L.center:1)+')';

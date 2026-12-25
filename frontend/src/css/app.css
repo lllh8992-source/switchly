@@ -887,7 +887,53 @@ html[data-tier=owner] #otabs .chip.on{color:#fff}
 .ost.ok{background:rgba(75,227,160,.15);color:#4be3a0}.ost.bad{background:rgba(255,77,106,.18);color:#ff8aa0}
 
 /* Lite animations: nothing keeps moving by itself */
-html.lite .art *,html.lite #sparks i,html.lite .moons,html.lite .mn,html.lite .hmoons,html.lite .hm,html.lite .pl,html.lite .gc,html.lite .shr,html.lite .hx,html.lite .wl,html.lite .tmr{animation:none!important}
+html.lite .art *:not(.gx1):not(.ms1):not(.ms2):not(.ms3):not(.ms4),html.lite #sparks i,html.lite .gc,html.lite .shr,html.lite .hx,html.lite .wl,html.lite .tmr{animation:none!important}
 html.lite .hx,html.lite .wl,html.lite .shr,html.lite .tmr,html.lite .pl{opacity:1!important}
 html.lite #sparks{display:none!important}
 html.lite .gc,html.lite .ac,html.lite .qc{opacity:1!important}
+
+/* ===== static account views (grid / list) ===== */
+.dn{display:none}
+#stagebox.static{perspective:none;overflow:auto;padding:18px 24px}
+#stagebox.static #discs{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;align-content:flex-start}
+#stagebox.static .disc{position:relative;left:auto;top:auto;margin:0;width:150px;height:150px;transform:none;opacity:1;filter:none;transition:transform .25s var(--ease),box-shadow .25s}
+#stagebox.static .disc .refl,#stagebox.static .disc::after{display:none}
+#stagebox.static .disc .cd{border-radius:26px;box-shadow:0 14px 30px -16px rgba(0,0,0,.8)}
+#stagebox.static .disc .cd::after{border-radius:26px;inset:0;background:linear-gradient(125deg,rgba(255,255,255,.35),transparent 45%)}
+#stagebox.static .disc .hub{font-size:60px}
+#stagebox.static .disc .dn{display:block;position:absolute;left:8px;right:8px;bottom:10px;z-index:7;font-size:13px;font-weight:800;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.6);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#stagebox.static .disc .badge{top:8px;left:auto;right:8px;transform:none;font-size:10px}
+#stagebox.static .disc:hover{transform:translateY(-4px)}
+#stagebox.static .disc.sel .cd{box-shadow:0 0 0 3px #fff,0 0 40px -6px var(--accent)}
+#stagebox.static #noacc{width:100%}
+#discs.m-list{flex-direction:column!important;flex-wrap:nowrap!important;max-width:560px;margin:0 auto;gap:10px!important}
+.m-list .disc{width:100%!important;height:62px!important}
+.m-list .disc .cd{border-radius:18px;display:flex;align-items:center;justify-content:flex-start;background:linear-gradient(110deg,color-mix(in srgb,var(--accent) 55%,var(--c2)),color-mix(in srgb,var(--c2) 70%,#000))}
+.m-list .disc .hub{width:62px;font-size:28px;flex:none}
+.m-list .disc .dn{left:70px!important;right:90px!important;top:50%;bottom:auto!important;transform:translateY(-50%);font-size:16px!important}
+#stagebox.static #discs.m-list .disc .hub{font-size:28px;width:64px;height:100%}
+#stagebox.static #discs.m-list .disc .dn{left:68px;right:100px;bottom:auto;top:50%;transform:translateY(-50%);font-size:17px;text-align:start}
+#stagebox.static #discs.m-list .disc .badge{top:50%;transform:translateY(-50%);right:14px}
+#stagebox.static #discs.m-list .disc:hover{transform:translateX(4px)}
+
+/* galaxy: lighter (smaller layer, no stars' repaint), keeps moving even in Lite */
+.art-galaxy .gx1{width:100vmax;height:100vmax;margin:-50vmax 0 0 -50vmax;contain:strict}
+html.lite .art-galaxy .gx1{animation-duration:200s!important}
+html.lite .art-galaxy .gs{animation:none!important;opacity:.5}
+/* freeze background motion for a moment while screens switch (prevents the stutter) */
+html.sw .art *{animation-play-state:paused!important}
+
+/* Orbit + Halo: moons orbit continuously (one animation per moon, never paused on hover = no flicker) */
+.moons,.hmoons,.pl:hover .moons,.pl:hover .mn,.halow:hover .hmoons,.halow:hover .hm{animation:none!important}
+.mn{animation:morb var(--d,20s) linear infinite!important;animation-play-state:running!important;will-change:transform}
+.hm{animation:hmorb 70s linear infinite!important;animation-play-state:running!important;will-change:transform}
+@keyframes morb{from{transform:rotate(var(--k)) translateX(58px) rotate(calc(var(--k) * -1))}
+  to{transform:rotate(calc(var(--k) + 360deg)) translateX(58px) rotate(calc(var(--k) * -1 - 360deg))}}
+@keyframes hmorb{from{transform:rotate(var(--k)) translateX(175px) rotate(calc(var(--k) * -1))}
+  to{transform:rotate(calc(var(--k) + 360deg)) translateX(175px) rotate(calc(var(--k) * -1 - 360deg))}}
+.mn:hover,.hm:hover{filter:brightness(1.25)}
+/* planets drift gently */
+.pl{animation:flt 7s ease-in-out infinite!important;animation-delay:calc(var(--i)*-1.1s)}
+html.lite .mn,html.lite .hm{animation-duration:40s!important}
+html.lite .hm{animation-duration:120s!important}
+html.lite .pl{animation:flt 9s ease-in-out infinite!important}
