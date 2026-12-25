@@ -3,7 +3,7 @@ import { isPro, isOwner } from './license.js';
 
 // Home-screen layouts. Each one draws the same data (platforms and the accounts
 // saved for them) differently. The choice is kept in localStorage.
-export const LAYOUTS=['quick','orbit','bento','poster','sidebar','halo','shelves','dock','hex','spotlight','wallet','terminal','royal','classic'];
+export const LAYOUTS=['quick','orbit','bento','poster','sidebar','halo','shelves','dock','hex','spotlight','wallet','ribbon','cover','elements','board','stars','terminal','royal','classic'];
 export const OWNER_LAYOUTS=['terminal','royal']; // only the owner key unlocks these
 const KEY='switchly-layout';
 // the layout the user chose; the free plan always gets Quick switch
@@ -44,7 +44,7 @@ export function drawHome(ctx){
   box.innerHTML='';
   if(!ctx.plats.length) return false;
   if(ctx.tint) ctx.tint(L==='sidebar'||L==='halo'||L==='dock'?pickSel(ctx):null);
-  ({quick,orbit,bento,poster,sidebar,halo,shelves,dock,hex,spotlight,wallet,terminal,royal,classic}[L])(ctx);
+  ({quick,orbit,bento,poster,sidebar,halo,shelves,dock,hex,spotlight,wallet,ribbon,cover,elements,board,stars,terminal,royal,classic}[L])(ctx);
   return true;
 }
 
@@ -377,6 +377,102 @@ function wallet(ctx){
     c.appendChild(body);
     c.onclick=()=>{ const was=c.classList.contains('open'); w.querySelectorAll('.wl.open').forEach(x=>x.classList.remove('open')); if(!was) c.classList.add('open'); };
     w.appendChild(c);
+  });
+  ctx.box.appendChild(w);
+}
+
+
+// ---- ribbon: tall strips, the one you point at opens up and shows its accounts ----
+function ribbon(ctx){
+  const w=document.createElement('div'); w.className='rbw';
+  let cur=Math.max(0,ctx.plats.findIndex(p=>A(ctx,p).some(a=>a.current)));
+  const strips=[];
+  ctx.plats.forEach((p,i)=>{
+    const th=ctx.theme(p.name), list=A(ctx,p), live=list.find(a=>a.current);
+    const s=document.createElement('div'); s.className='rb'+(i===cur?' on':''); s.style.cssText=vars(th)+';--i:'+i; s.tabIndex=0;
+    s.innerHTML='<i class="rbl logo-mask" style="--logo:'+ctx.logo(p.name)+'"></i><span class="rbv">'+esc(dn(p.name))+'</span>'+
+      '<div class="rbc"><b>'+esc(dn(p.name))+'</b><small>'+(live?esc(live.name)+' · '+t('active'):accCount(list.length))+'</small></div>';
+    s.querySelector('.rbc').appendChild(chips(ctx,p,5));
+    const open=document.createElement('button'); open.className='rbo'; open.textContent=t('lay_open'); open.onclick=e=>{e.stopPropagation();ctx.open(p.name,open)}; s.querySelector('.rbc').appendChild(open);
+    const act=()=>{ strips.forEach((x,j)=>x.classList.toggle('on',j===i)); };
+    s.onmouseenter=act; s.onfocus=act; s.onclick=()=>{ if(s.classList.contains('on')) return; act(); };
+    strips.push(s); w.appendChild(s);
+  });
+  ctx.box.appendChild(w);
+}
+
+// ---- cover flow: swipe through big platform cards ----
+function cover(ctx){
+  const w=document.createElement('div'); w.className='cvw';
+  let c=Math.max(0,ctx.plats.findIndex(p=>A(ctx,p).some(a=>a.current)));
+  const st=document.createElement('div'); st.className='cvs'; w.appendChild(st);
+  const info=document.createElement('div'); info.className='cvi'; w.appendChild(info);
+  const items=ctx.plats.map((p,i)=>{
+    const th=ctx.theme(p.name), b=document.createElement('button'); b.className='cv'; b.style.cssText=vars(th);
+    b.innerHTML='<i class="logo-mask" style="--logo:'+ctx.logo(p.name)+'"></i><span>'+esc(dn(p.name))+'</span>';
+    b.onclick=()=>{ if(i===c) ctx.open(p.name,b); else{ c=i; paint(); } };
+    st.appendChild(b); return b;
+  });
+  const arrows=[['cvp','\u2039',-1],['cvn','\u203a',1]].map(([k,ch,d])=>{ const a=document.createElement('button'); a.className='cva '+k; a.textContent=ch; a.onclick=()=>{ c=Math.max(0,Math.min(items.length-1,c+d)); paint(); }; w.appendChild(a); return a; });
+  function paint(){
+    items.forEach((b,i)=>{ const o=i-c, ab=Math.abs(o);
+      b.style.transform='translateX(calc(-50% + '+(o*175)+'px)) translateZ('+(-ab*140)+'px) rotateY('+(o===0?0:(o>0?-48:48))+'deg) scale('+(o===0?1:.86)+')';
+      b.style.zIndex=100-ab; b.style.opacity=ab>3?0:1-ab*.18; b.style.pointerEvents=ab>3?'none':'auto'; b.classList.toggle('mid',o===0); });
+    const p=ctx.plats[c], list=A(ctx,p), live=list.find(a=>a.current), th=ctx.theme(p.name);
+    info.style.cssText=vars(th); info.innerHTML='<h3>'+esc(dn(p.name))+'</h3><small>'+(live?esc(live.name)+' · '+t('active'):accCount(list.length))+'</small>';
+    info.appendChild(chips(ctx,p,6));
+  }
+  w.addEventListener('wheel',e=>{ e.preventDefault(); if(w._t&&Date.now()-w._t<200) return; w._t=Date.now(); c=Math.max(0,Math.min(items.length-1,c+(e.deltaY>0||e.deltaX>0?1:-1))); paint(); },{passive:false});
+  ctx.box.appendChild(w); paint();
+}
+
+
+// ---- elements: every platform is a cell of a periodic table ----
+function elements(ctx){
+  const w=document.createElement('div'); w.className='elw';
+  const sym=n=>{ const c=dn(n).replace(/[^A-Za-z]/g,''); return (c[0]||'?').toUpperCase()+(c[1]||'').toLowerCase(); };
+  ctx.plats.forEach((p,i)=>{
+    const th=ctx.theme(p.name), list=A(ctx,p), cur=list.find(a=>a.current);
+    const b=document.createElement('button'); b.className='el'+(cur?' live':''); b.style.cssText=vars(th)+';--i:'+i; b.title=p.name;
+    b.innerHTML='<em>'+(i+1)+'</em><i class="logo-mask" style="--logo:'+ctx.logo(p.name)+'"></i><strong>'+sym(p.name)+'</strong><span>'+esc(dn(p.name))+'</span><small>'+list.length+'</small>'+(cur?'<u></u>':'');
+    b.onclick=()=>ctx.open(p.name,b); w.appendChild(b);
+  });
+  ctx.box.appendChild(w);
+}
+
+// ---- board: an airport departures board of every account ----
+function board(ctx){
+  const rows=[]; ctx.plats.forEach(p=>{ const l=A(ctx,p); if(l.length) l.forEach(a=>rows.push({p,a})); else rows.push({p,a:null}); });
+  rows.sort((x,y)=>((y.a&&y.a.current)|0)-((x.a&&x.a.current)|0)||((y.a?y.a.lastUsed:0)||0)-((x.a?x.a.lastUsed:0)||0));
+  const w=document.createElement('div'); w.className='bdw';
+  w.innerHTML='<div class="bdh"><span>'+esc(t('lay_n_board'))+'</span><span class="bdt"></span></div><div class="bdr bdc"><b>PLATFORM</b><b>ACCOUNT</b><b>LAST</b><b>STATUS</b></div>';
+  const clock=w.querySelector('.bdt'); const tick=()=>{ if(clock.isConnected) clock.textContent=new Date().toTimeString().slice(0,5); }; tick();
+  const list=document.createElement('div'); list.className='bdl';
+  rows.forEach(({p,a},i)=>{
+    const th=ctx.theme(p.name), r=document.createElement('button'); r.className='bdr'+(a&&a.current?' on':''); r.style.cssText=vars(th)+';--i:'+i;
+    r.innerHTML='<span class="bp"><i class="logo-mask" style="--logo:'+ctx.logo(p.name)+'"></i>'+esc(dn(p.name))+'</span><span class="ba">'+(a?esc(a.name):'—')+'</span><span class="bl">'+(a?esc(ago(a.lastUsed,a.current)):'')+'</span><span class="bs">'+(a?(a.current?'ACTIVE':'READY'):'EMPTY')+'</span>';
+    r.onclick=()=>a?ctx.swap(p.name,a):ctx.open(p.name,r); list.appendChild(r);
+  });
+  w.appendChild(list); ctx.box.appendChild(w);
+}
+
+// ---- stars: a constellation, platforms are stars joined by lines ----
+function stars(ctx){
+  const n=ctx.plats.length, w=document.createElement('div'); w.className='stw';
+  const pts=ctx.plats.map((p,i)=>{ const a=i*2.399963, r=Math.sqrt((i+.6)/n); return {x:50+Math.cos(a)*r*40+Math.sin(i*5.1)*3, y:46+Math.sin(a)*r*34+Math.cos(i*3.7)*3}; });
+  const ns='http://www.w3.org/2000/svg', svg=document.createElementNS(ns,'svg'); svg.setAttribute('viewBox','0 0 100 100'); svg.setAttribute('preserveAspectRatio','none'); svg.setAttribute('class','stl');
+  const used=new Set();
+  pts.forEach((a,i)=>{ const near=pts.map((b,j)=>({j,d:(a.x-b.x)**2+(a.y-b.y)**2})).filter(o=>o.j!==i).sort((u,v)=>u.d-v.d).slice(0,2);
+    near.forEach(o=>{ const k=Math.min(i,o.j)+'-'+Math.max(i,o.j); if(used.has(k)) return; used.add(k);
+      const l=document.createElementNS(ns,'line'); l.setAttribute('x1',a.x); l.setAttribute('y1',a.y); l.setAttribute('x2',pts[o.j].x); l.setAttribute('y2',pts[o.j].y); svg.appendChild(l); }); });
+  w.appendChild(svg);
+  ctx.plats.forEach((p,i)=>{
+    const th=ctx.theme(p.name), list=A(ctx,p), cur=list.find(a=>a.current);
+    const s=document.createElement('div'); s.className='st'+(cur?' live':''); s.style.cssText=vars(th)+';left:'+pts[i].x+'%;top:'+pts[i].y+'%;--i:'+i;
+    s.innerHTML='<button class="sb2" title="'+esc(p.name)+'"><i class="logo-mask" style="--logo:'+ctx.logo(p.name)+'"></i></button><div class="sn">'+esc(dn(p.name))+'</div><div class="sc"></div>';
+    s.querySelector('.sb2').onclick=()=>ctx.open(p.name,s.querySelector('.sb2'));
+    s.querySelector('.sc').appendChild(chips(ctx,p,4));
+    w.appendChild(s);
   });
   ctx.box.appendChild(w);
 }
