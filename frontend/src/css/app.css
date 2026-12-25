@@ -964,3 +964,42 @@ html.lite .pl{animation:flt 9s ease-in-out infinite!important}
 .cvi h3{margin:0;font-size:30px;font-weight:900}.cvi small{display:block;color:var(--mut);margin:4px 0 12px}.cvi .chs{justify-content:center}
 .cva{position:absolute;top:110px;width:46px;height:46px;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;font-size:26px;cursor:pointer;z-index:200}
 .cvp{left:6px}.cvn{right:6px}
+
+/* ===== elements (periodic table) ===== */
+.elw{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;max-width:900px;margin:8px auto 0}
+.el{--pa:var(--accent);position:relative;width:128px;height:150px;border-radius:12px;padding:8px 10px;text-align:left;color:#fff;cursor:pointer;border:1px solid color-mix(in srgb,var(--pa) 65%,#fff 10%);
+  background:linear-gradient(160deg,color-mix(in srgb,var(--pa) 30%,#0b1220),#0a0f1a);box-shadow:inset 0 0 0 1px rgba(255,255,255,.04),0 14px 26px -18px #000;transition:transform .2s var(--ease),box-shadow .25s}
+.el:hover{transform:translateY(-4px) scale(1.04);box-shadow:0 0 30px -6px var(--pa)}
+.el em{position:absolute;top:8px;left:10px;font-style:normal;font-size:12px;opacity:.7;font-weight:700}
+.el small{position:absolute;top:8px;right:10px;font-size:12px;opacity:.7;font-weight:700}
+.el i{position:absolute;right:10px;bottom:34px;width:22px;height:22px;background:var(--pa);opacity:.9}
+.el strong{position:absolute;left:10px;top:34px;font-size:46px;font-weight:900;letter-spacing:-1px;line-height:1}
+.el span{position:absolute;left:10px;right:10px;bottom:10px;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.el u{position:absolute;left:10px;bottom:30px;width:26px;height:3px;border-radius:2px;background:var(--pa);box-shadow:0 0 10px var(--pa)}
+.el.live{background:linear-gradient(160deg,color-mix(in srgb,var(--pa) 55%,#0b1220),#0a0f1a)}
+/* ===== departures board ===== */
+.bdw{max-width:860px;margin:0 auto;border-radius:18px;padding:14px;background:#0b0e14;border:1px solid rgba(255,255,255,.1);font-family:Consolas,'Courier New',monospace;box-shadow:0 30px 60px -34px #000}
+.bdh{display:flex;justify-content:space-between;padding:4px 10px 12px;font-weight:900;letter-spacing:4px;text-transform:uppercase;color:#ffd24a}
+.bdt{letter-spacing:2px}
+.bdr{display:grid;grid-template-columns:1.2fr 1.2fr .8fr .7fr;gap:10px;align-items:center;width:100%;padding:9px 12px;border:0;border-bottom:1px solid rgba(255,255,255,.06);background:transparent;color:#e9edf5;text-align:left;font:inherit;font-size:15px;cursor:pointer}
+.bdc{font-size:11px;letter-spacing:2px;opacity:.5;cursor:default}
+.bdl{max-height:min(54vh,420px);overflow:auto}
+.bdr:not(.bdc):hover{background:color-mix(in srgb,var(--pa) 22%,transparent)}
+.bdr .bp{display:flex;align-items:center;gap:10px;font-weight:800}.bdr .bp i{width:20px;height:20px;background:var(--pa)}
+.bdr .ba{color:#ffd24a;font-weight:700}.bdr .bl{opacity:.6;font-size:13px}
+.bdr .bs{font-weight:900;letter-spacing:2px;color:#9aa6b8}.bdr.on .bs{color:#4dff9d;text-shadow:0 0 10px #4dff9d}
+.bdl .bdr{animation:flipin .5s calc(var(--i)*40ms) both}
+@keyframes flipin{from{opacity:0;transform:rotateX(70deg)}to{opacity:1;transform:none}}
+html.lite .bdl .bdr{animation:none}
+/* ===== constellation ===== */
+.stw{position:relative;height:min(64vh,500px);max-width:1000px;margin:0 auto}
+.stl{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.stl line{stroke:rgba(255,255,255,.35);stroke-width:1.5;vector-effect:non-scaling-stroke;stroke-dasharray:3 4}
+.st{--pa:var(--accent);position:absolute;transform:translate(-50%,-50%);text-align:center}
+.sb2{width:62px;height:62px;border-radius:50%;border:0;cursor:pointer;display:grid;place-items:center;background:radial-gradient(circle at 32% 28%,var(--pg),var(--pa) 60%,var(--pc2));box-shadow:0 0 0 6px color-mix(in srgb,var(--pa) 18%,transparent),0 0 34px -4px var(--pa);transition:transform .25s var(--ease)}
+.sb2 i{width:30px;height:30px;background:#fff}
+.st:hover .sb2{transform:scale(1.2)}.st.live .sb2{box-shadow:0 0 0 3px #fff,0 0 40px -2px var(--pa)}
+.sn{margin-top:8px;font-size:12px;font-weight:800;text-shadow:0 2px 8px #000;white-space:nowrap}
+.sc{position:absolute;left:50%;top:100%;transform:translate(-50%,6px);opacity:0;pointer-events:none;transition:opacity .2s;z-index:5;margin-top:12px}
+.st:hover .sc,.st:focus-within .sc{opacity:1;pointer-events:auto}.st:hover{z-index:9}
+.sc .chs{flex-wrap:nowrap}
