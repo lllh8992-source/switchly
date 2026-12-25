@@ -49,7 +49,9 @@ async function loadHome(){
   await Promise.all(state.platforms.filter(p=>p.enabled!==false).map(async p=>{
     try{ state.home[p.name]=await API.ListAccounts(p.name)||[]; }catch(e){ state.home[p.name]=state.home[p.name]||[]; }
   }));
-  if(!state.cur) buildTiles(false);
+  const sig=JSON.stringify(state.home)+'|'+state.platforms.map(p=>p.name+p.enabled).join();
+  if(!state.cur && (sig!==loadHome._sig || !$('#tiles').children.length)) buildTiles(false);
+  loadHome._sig=sig;
   refreshLicense();
 }
 
@@ -72,7 +74,7 @@ function show(id){
 
 function goHome(){
   applyTheme(null);               // back to the neutral colours
-  state.cur=null; show('home'); buildTiles(false); loadHome();
+  state.cur=null; show('home'); if(!$('#tiles').children.length||loadHome._dirty) buildTiles(false); loadHome._dirty=0; loadHome();
 }
 
 async function choose(name,btn){
